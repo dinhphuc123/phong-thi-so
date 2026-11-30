@@ -107,14 +107,14 @@ export function compileTikzWithSiglumWasm(
       })();
 
       const timeout = new Promise<{ ok: boolean; error: string }>((resolve) => {
-        tid = window.setTimeout(
-          () =>
-            resolve({
-              ok: false,
-              error: 'Quá thời gian dựng hình (25s). Bấm "Thử lại" hoặc kiểm tra mã TikZ.',
-            }),
-          timeoutMs
-        );
+        tid = window.setTimeout(() => {
+          // Reset worker nếu bị treo để các hình tiếp theo không bị kẹt theo
+          compilerPromise = null;
+          resolve({
+            ok: false,
+            error: 'Quá thời gian dựng hình (25s). Bấm "Thử lại" để dựng lại.',
+          });
+        }, timeoutMs);
       });
 
       return await Promise.race([work, timeout]);

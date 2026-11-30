@@ -36,7 +36,7 @@ const TikzSlot: React.FC<{
           onQuickCompileTikz(block);
         }
       },
-      { rootMargin: '120px' }
+      { threshold: 0.2 }
     );
     obs.observe(el);
     return () => obs.disconnect();
