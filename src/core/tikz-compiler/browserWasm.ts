@@ -4,7 +4,7 @@
  */
 export async function compileTikzInBrowserWasm(
   rawCode: string,
-  timeoutMs = 35000
+  timeoutMs = 12000
 ): Promise<{ ok: boolean; svg?: string; error?: string }> {
   if (typeof document === 'undefined') {
     return { ok: false, error: 'WASM TikZ chỉ chạy trên trình duyệt.' };

@@ -19,9 +19,18 @@ export const TikzEditorModal: React.FC<TikzEditorModalProps> = ({
 
   const handleCompile = async () => {
     setBusy(true);
-    const updated = await onRecompile(block.id, code);
-    setCurrent(updated);
-    setBusy(false);
+    try {
+      const updated = await onRecompile(block.id, code);
+      setCurrent(updated);
+    } catch (err) {
+      setCurrent((prev) => ({
+        ...prev,
+        status: 'error',
+        errorLog: err instanceof Error ? err.message : String(err),
+      }));
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (

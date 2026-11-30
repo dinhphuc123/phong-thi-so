@@ -15,7 +15,9 @@ export interface CompileTikzResponse {
   error?: string;
 }
 
-export const DEFAULT_COMPILER_URL = 'http://localhost:4123/api/compile-tikz';
+export const DEFAULT_COMPILER_URL =
+  (import.meta.env.VITE_COMPILER_URL as string | undefined)?.trim() ||
+  'http://localhost:4123/api/compile-tikz';
 
 export async function sha256Hex(input: string): Promise<string> {
   const enc = new TextEncoder().encode(input);
