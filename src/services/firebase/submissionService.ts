@@ -85,7 +85,7 @@ export function computeQuestionStats(
  */
 export function exportSubmissionsToCsv(
   submissions: Submission[],
-  filename = 'bang-diem-eln.csv'
+  filename = 'bang-diem-phong-thi-so.csv'
 ): void {
   const header = [
     'STT',

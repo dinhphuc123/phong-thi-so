@@ -235,7 +235,7 @@ export default function App() {
         <header className="topbar no-print">
           <div className="brand">
             <BookOpen size={20} />
-            <span>{directExam ? directExam.title : 'Phòng thi trực tuyến ELN'}</span>
+            <span>{directExam ? directExam.title : 'Phòng Thi Số — Thi trực tuyến'}</span>
           </div>
           <div className="topbar-right">
             <button
@@ -446,7 +446,10 @@ export default function App() {
       <header className="topbar no-print">
         <div className="brand">
           <BookOpen size={20} />
-          <span>ELN Studio V8 Fullstack</span>
+          <span>Phòng Thi Số</span>
+          <small style={{ fontSize: '0.72rem', fontWeight: 500, opacity: 0.72, marginLeft: 4 }}>
+            Ngân hàng đề &amp; Thi Toán THPT
+          </small>
           <span className="pill">GDPT 2025</span>
         </div>
 

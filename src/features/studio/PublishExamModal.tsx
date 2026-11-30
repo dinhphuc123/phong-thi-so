@@ -237,7 +237,7 @@ export const PublishExamModal: React.FC<PublishExamModalProps> = ({
                   setPublicUrl(e.target.value);
                   setPublicSiteUrl(e.target.value);
                 }}
-                placeholder="VD: https://eln-studio.vercel.app"
+                placeholder="VD: https://phong-thi-so.vercel.app"
               />
             </div>
 

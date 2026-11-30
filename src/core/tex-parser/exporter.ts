@@ -6,7 +6,7 @@ import type { Question } from '../types';
 export function exportQuestionsToTex(
   questions: Question[],
   preamble = '',
-  title = 'ĐỀ THI TỔNG HỢP - ELN STUDIO V6 PRO'
+  title = 'ĐỀ THI TỔNG HỢP — PHÒNG THI SỐ'
 ): string {
   const header = [
     '\\documentclass[12pt,a4paper]{article}',

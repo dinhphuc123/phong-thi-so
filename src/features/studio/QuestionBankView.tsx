@@ -168,7 +168,7 @@ export const QuestionBankView: React.FC<QuestionBankViewProps> = ({
   const handleExportTex = () => {
     const list = cartStats.total > 0 ? cartStats.picked : questions;
     const tex = exportQuestionsToTex(list, preamble);
-    downloadTextFile(tex, `de-thi-eln-${list.length}-cau.tex`);
+    downloadTextFile(tex, `de-thi-phong-thi-so-${list.length}-cau.tex`);
   };
 
   return (
