@@ -17,7 +17,8 @@ let compileQueue: Promise<unknown> = Promise.resolve();
 async function getSiglumCompiler(): Promise<SiglumInstance> {
   if (!compilerPromise) {
     compilerPromise = (async () => {
-      const { SiglumCompiler } = await import('@siglum/engine');
+      const siglumUrl = 'https://esm.sh/@siglum/engine@0.2.2';
+      const { SiglumCompiler } = await import(/* @vite-ignore */ siglumUrl);
       return new SiglumCompiler({
         enableCtan: true,
         enableLazyFS: true,
