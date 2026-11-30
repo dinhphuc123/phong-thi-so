@@ -20,6 +20,7 @@ import { ExamBankView } from './features/studio/ExamBankView';
 import { PublishExamModal } from './features/studio/PublishExamModal';
 import { QuestionEditorModal } from './features/studio/QuestionEditorModal';
 import { TikzEditorModal } from './features/studio/TikzEditorModal';
+import { CoverageMatrixModal } from './features/studio/CoverageMatrixModal';
 import { WhiteboardModal } from './features/classroom/WhiteboardModal';
 import { SlideModeView } from './features/classroom/SlideModeView';
 import { RealExamView } from './features/exam-player/RealExamView';
@@ -47,7 +48,9 @@ import {
   createBankTopic,
   deleteBankQuestion,
   deleteBankTopic,
+  exportBankBackupJson,
   fetchBank,
+  importBankBackupJson,
   importToBank,
   updateBankQuestion,
 } from './services/bankApi';
@@ -148,6 +151,7 @@ export default function App() {
   const [activeTopicId, setActiveTopicId] = useState<string | null>(null);
   const [activeLevel, setActiveLevel] = useState<'Tất cả' | CognitiveLevel>('Tất cả');
   const [saveToast, setSaveToast] = useState<string | null>(null);
+  const [showCoverage, setShowCoverage] = useState(false);
 
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [compileProgress, setCompileProgress] = useState<{
@@ -406,6 +410,30 @@ export default function App() {
     setQuestions(updated);
   };
 
+  const handleToggleStar = async (q: Question) => {
+    const updated = await bulkUpdateBankQuestions([
+      { id: q.id, starred: !q.starred },
+    ]);
+    setQuestions(updated);
+  };
+
+  const handleImportBackup = async (file: File) => {
+    try {
+      const res = await importBankBackupJson(file);
+      setQuestions(res.questions);
+      setTopics(res.topics);
+      setSaveToast(
+        `✅ Đã khôi phục +${res.added} câu hỏi từ file sao lưu${
+          res.skipped > 0 ? ` (bỏ qua ${res.skipped} câu trùng)` : ''
+        }`
+      );
+      setTimeout(() => setSaveToast(null), 4500);
+    } catch {
+      setSaveToast('⚠️ File sao lưu JSON không hợp lệ.');
+      setTimeout(() => setSaveToast(null), 3500);
+    }
+  };
+
   const handleDeleteQuestion = async (qId: string) => {
     await deleteBankQuestion(qId);
     setQuestions((prev) => prev.filter((q) => q.id !== qId));
@@ -626,6 +654,10 @@ export default function App() {
               onAutoClassifyAll={() => void handleAutoClassifyAll()}
               onBulkAssign={(ids, g, tid, lv) => void handleBulkAssign(ids, g, tid, lv)}
               onQuickClassifyOne={(q, tid, lv) => void handleQuickClassifyOne(q, tid, lv)}
+              onToggleStar={(q) => void handleToggleStar(q)}
+              onOpenCoverage={() => setShowCoverage(true)}
+              onExportBackup={() => exportBankBackupJson(questions, topics)}
+              onImportBackup={(f) => void handleImportBackup(f)}
               onDeleteQuestion={(id) => void handleDeleteQuestion(id)}
               onUploadFile={(f) => void handleUploadFile(f)}
               onToggleSelect={(qId) =>
@@ -720,6 +752,20 @@ export default function App() {
           block={editingTikz}
           onClose={() => setEditingTikz(null)}
           onRecompile={handleRecompileSingle}
+        />
+      )}
+
+      {showCoverage && (
+        <CoverageMatrixModal
+          questions={questions}
+          topics={topics}
+          onClose={() => setShowCoverage(false)}
+          onFilterCell={(tid, g, lv) => {
+            setActiveGrade(g);
+            setActiveTopicId(tid);
+            setActiveLevel(lv);
+            setMode('studio');
+          }}
         />
       )}
 

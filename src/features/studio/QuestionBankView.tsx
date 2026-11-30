@@ -18,8 +18,17 @@ import {
   Trash2,
   Sparkles,
   Tag,
+  Star,
+  Copy,
+  Check,
+  Eye,
+  EyeOff,
+  BarChart2,
+  HardDriveDownload,
+  HardDriveUpload,
 } from 'lucide-react';
 import { MathText } from '../../core/math-renderer/MathText';
+import { SolutionBox } from '../classroom/SolutionBox';
 import {
   downloadTextFile,
   exportQuestionsToTex,
@@ -39,6 +48,7 @@ type FilterMode =
   | 'p3'
   | 'has-tikz'
   | 'tikz-error'
+  | 'starred'
   | 'selected';
 
 interface QuestionBankViewProps {
@@ -66,6 +76,10 @@ interface QuestionBankViewProps {
     topicId: string,
     level?: CognitiveLevel
   ) => void;
+  onToggleStar: (q: Question) => void;
+  onOpenCoverage: () => void;
+  onExportBackup: () => void;
+  onImportBackup: (file: File) => void;
   onDeleteQuestion: (qId: string) => void;
   onUploadFile: (file: File) => void;
   onToggleSelect: (qId: string) => void;
@@ -96,6 +110,10 @@ export const QuestionBankView: React.FC<QuestionBankViewProps> = ({
   onAutoClassifyAll,
   onBulkAssign,
   onQuickClassifyOne,
+  onToggleStar,
+  onOpenCoverage,
+  onExportBackup,
+  onImportBackup,
   onDeleteQuestion,
   onUploadFile,
   onToggleSelect,
@@ -114,6 +132,15 @@ export const QuestionBankView: React.FC<QuestionBankViewProps> = ({
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<FilterMode>('all');
   const [page, setPage] = useState(1);
+  const [showAllSolutions, setShowAllSolutions] = useState(false);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+
+  const handleCopyTex = async (q: Question) => {
+    const tex = exportQuestionsToTex([q], '', '');
+    await navigator.clipboard.writeText(tex);
+    setCopiedId(q.id);
+    setTimeout(() => setCopiedId((cur) => (cur === q.id ? null : cur)), 1600);
+  };
 
   // Matrix randomizer counts
   const [mP1, setMP1] = useState(12);
@@ -132,6 +159,7 @@ export const QuestionBankView: React.FC<QuestionBankViewProps> = ({
         !q.tikzBlocks?.some((b) => b.status === 'error')
       )
         return false;
+      if (filter === 'starred' && !q.starred) return false;
       if (filter === 'selected' && !selectedIds.has(q.id)) return false;
       if (qLower) {
         const hay = `câu ${q.index} ${q.stem} ${q.solution ?? ''}`.toLowerCase();
@@ -264,6 +292,45 @@ export const QuestionBankView: React.FC<QuestionBankViewProps> = ({
             >
               <Sparkles size={14} /> Tự động phân loại
             </button>
+            <button
+              className="btn secondary"
+              onClick={onOpenCoverage}
+              title="Xem Bảng phủ Chuyên đề × Mức độ (NB/TH/VD/VDC)"
+            >
+              <BarChart2 size={14} /> Bảng phủ
+            </button>
+            <button
+              className={`btn ${showAllSolutions ? 'primary' : 'secondary'}`}
+              onClick={() => setShowAllSolutions((v) => !v)}
+              title="Bật/tắt hiển thị Đáp án & Lời giải chi tiết trên tất cả thẻ câu hỏi"
+            >
+              {showAllSolutions ? <EyeOff size={14} /> : <Eye size={14} />}{' '}
+              {showAllSolutions ? 'Ẩn lời giải' : 'Hiện lời giải'}
+            </button>
+            <button
+              className="btn secondary"
+              onClick={onExportBackup}
+              title="Sao lưu toàn bộ Ngân hàng câu hỏi ra file .json"
+            >
+              <HardDriveDownload size={14} /> Sao lưu
+            </button>
+            <label
+              className="btn secondary"
+              style={{ cursor: 'pointer' }}
+              title="Khôi phục / gộp Ngân hàng câu hỏi từ file .json sao lưu"
+            >
+              <HardDriveUpload size={14} /> Khôi phục
+              <input
+                type="file"
+                accept=".json"
+                hidden
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  if (f) onImportBackup(f);
+                  e.target.value = '';
+                }}
+              />
+            </label>
             {selectedIds.size > 0 && (
               <button
                 className="btn primary"
@@ -369,6 +436,7 @@ export const QuestionBankView: React.FC<QuestionBankViewProps> = ({
                 ['p3', 'Phần III'],
                 ['has-tikz', 'Có TikZ'],
                 ['tikz-error', 'Lỗi TikZ'],
+                ['starred', `★ Câu hay (${questions.filter((q) => q.starred).length})`],
                 ['selected', `Đã chọn (${selectedIds.size})`],
               ] as [FilterMode, string][]
             ).map(([key, label]) => (
@@ -450,6 +518,28 @@ export const QuestionBankView: React.FC<QuestionBankViewProps> = ({
                     </span>
                   )}
                   <button
+                    className={`icon-btn-sm ${q.starred ? 'star-on' : ''}`}
+                    onClick={() => onToggleStar(q)}
+                    title={q.starred ? 'Bỏ đánh dấu câu hay' : 'Đánh dấu câu hay'}
+                  >
+                    <Star
+                      size={14}
+                      fill={q.starred ? '#f59e0b' : 'none'}
+                      color={q.starred ? '#f59e0b' : 'currentColor'}
+                    />
+                  </button>
+                  <button
+                    className="icon-btn-sm"
+                    onClick={() => void handleCopyTex(q)}
+                    title="Chép mã LaTeX (.tex) của câu này"
+                  >
+                    {copiedId === q.id ? (
+                      <Check size={14} color="#16a34a" />
+                    ) : (
+                      <Copy size={14} />
+                    )}
+                  </button>
+                  <button
                     className="icon-btn-sm"
                     onClick={() => onEditQuestion(q)}
                     title="Sửa nhanh câu hỏi"
@@ -492,6 +582,10 @@ export const QuestionBankView: React.FC<QuestionBankViewProps> = ({
                 <div className="short-ans-preview">
                   Đáp án: <strong>{q.shortAnswer}</strong>
                 </div>
+              )}
+
+              {showAllSolutions && q.solution && (
+                <SolutionBox solution={q.solution} title="Lời giải chi tiết" />
               )}
             </article>
           );

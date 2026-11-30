@@ -5,6 +5,7 @@ import type {
   TopicFolder,
 } from '../core/types';
 import { DEFAULT_TOPICS } from '../core/classifier/topicClassifier';
+import { readIdbBank, writeIdbBank } from './bankIdb';
 
 export const BANK_API_BASE = 'http://localhost:4123';
 
@@ -25,25 +26,42 @@ function mergeDefaultTopics(existing: unknown): TopicFolder[] {
   return list;
 }
 
-function readLocalBank(): { questions: Question[]; topics: TopicFolder[] } {
+async function readBrowserBank(): Promise<{ questions: Question[]; topics: TopicFolder[] }> {
+  const idb = await readIdbBank();
+  if (idb) {
+    return {
+      questions: Array.isArray(idb.questions) ? idb.questions : [],
+      topics: mergeDefaultTopics(idb.topics),
+    };
+  }
+  // Tự động di chuyển dữ liệu cũ từ localStorage sang IndexedDB nếu có
   try {
     const raw = localStorage.getItem(LOCAL_BANK_KEY);
-    if (!raw) return { questions: [], topics: [...DEFAULT_TOPICS] };
-    const parsed = JSON.parse(raw);
-    return {
-      questions: Array.isArray(parsed.questions) ? parsed.questions : [],
-      topics: mergeDefaultTopics(parsed.topics),
-    };
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      const migrated = {
+        questions: Array.isArray(parsed.questions) ? parsed.questions : [],
+        topics: mergeDefaultTopics(parsed.topics),
+      };
+      await writeIdbBank(migrated);
+      return migrated;
+    }
   } catch {
-    return { questions: [], topics: [...DEFAULT_TOPICS] };
+    // Ignore
   }
+  return { questions: [], topics: [...DEFAULT_TOPICS] };
 }
 
-function writeLocalBank(data: { questions: Question[]; topics: TopicFolder[] }) {
+async function writeBrowserBank(data: { questions: Question[]; topics: TopicFolder[] }) {
+  await writeIdbBank(data);
   try {
-    localStorage.setItem(LOCAL_BANK_KEY, JSON.stringify(data));
+    // Giữ bản sao nhẹ ở localStorage nếu kích thước nhỏ (< 2MB) để tương thích ngược
+    const json = JSON.stringify(data);
+    if (json.length < 2_000_000) {
+      localStorage.setItem(LOCAL_BANK_KEY, json);
+    }
   } catch {
-    // Ignore quota
+    // IndexedDB đã lưu an toàn, bỏ qua lỗi quota của localStorage
   }
 }
 
@@ -52,17 +70,15 @@ export async function fetchBank(): Promise<BankSnapshot> {
     const res = await fetch(`${BANK_API_BASE}/api/bank`);
     if (res.ok) {
       const data = await res.json();
-      writeLocalBank({ questions: data.questions, topics: data.topics });
-      return {
-        questions: data.questions || [],
-        topics: data.topics || DEFAULT_TOPICS,
-        source: 'server',
-      };
+      const topics = mergeDefaultTopics(data.topics);
+      const questions = Array.isArray(data.questions) ? data.questions : [];
+      await writeBrowserBank({ questions, topics });
+      return { questions, topics, source: 'server' };
     }
   } catch {
-    // Fallback to localStorage
+    // Fallback sang IndexedDB khi chạy trên Vercel hoặc tắt local server
   }
-  const local = readLocalBank();
+  const local = await readBrowserBank();
   return { ...local, source: 'local' };
 }
 
@@ -85,8 +101,8 @@ export async function importToBank(params: {
     });
     if (res.ok) {
       const data = await res.json();
-      const local = readLocalBank();
-      writeLocalBank({ questions: data.questions, topics: local.topics });
+      const local = await readBrowserBank();
+      await writeBrowserBank({ questions: data.questions, topics: local.topics });
       return {
         added: data.added,
         skipped: data.skipped,
@@ -95,10 +111,10 @@ export async function importToBank(params: {
       };
     }
   } catch {
-    // Local fallback
+    // Fallback IndexedDB
   }
 
-  const local = readLocalBank();
+  const local = await readBrowserBank();
   const seen = new Set(local.questions.map((q) => `${q.part}|${q.stem.trim()}`));
   let added = 0;
   let skipped = 0;
@@ -123,7 +139,7 @@ export async function importToBank(params: {
     });
     added++;
   }
-  writeLocalBank({ questions: merged, topics: local.topics });
+  await writeBrowserBank({ questions: merged, topics: local.topics });
   return { added, skipped, questions: merged, source: 'local' };
 }
 
@@ -132,13 +148,14 @@ export interface BulkQuestionPatch {
   grade?: GradeFolder;
   topicId?: string;
   level?: CognitiveLevel;
+  starred?: boolean;
 }
 
 export async function bulkUpdateBankQuestions(
   updates: BulkQuestionPatch[]
 ): Promise<Question[]> {
   const map = new Map(updates.map((u) => [u.id, u]));
-  const local = readLocalBank();
+  const local = await readBrowserBank();
   const nextQuestions = local.questions.map((q) => {
     const patch = map.get(q.id);
     if (!patch) return q;
@@ -147,9 +164,10 @@ export async function bulkUpdateBankQuestions(
       grade: patch.grade !== undefined ? patch.grade : q.grade,
       topicId: patch.topicId !== undefined ? (patch.topicId || undefined) : q.topicId,
       level: patch.level !== undefined ? patch.level : q.level,
+      starred: patch.starred !== undefined ? patch.starred : q.starred,
     };
   });
-  writeLocalBank({ ...local, questions: nextQuestions });
+  await writeBrowserBank({ ...local, questions: nextQuestions });
 
   try {
     const res = await fetch(`${BANK_API_BASE}/api/bank/questions/bulk-update`, {
@@ -160,19 +178,19 @@ export async function bulkUpdateBankQuestions(
     if (res.ok) {
       const data = await res.json();
       if (Array.isArray(data.questions)) {
-        writeLocalBank({ ...local, questions: data.questions });
+        await writeBrowserBank({ ...local, questions: data.questions });
         return data.questions;
       }
     }
   } catch {
-    // Offline fallback already saved
+    // IndexedDB đã lưu an toàn
   }
   return nextQuestions;
 }
 
 export async function updateBankQuestion(q: Question): Promise<void> {
-  const local = readLocalBank();
-  writeLocalBank({
+  const local = await readBrowserBank();
+  await writeBrowserBank({
     ...local,
     questions: local.questions.map((x) => (x.id === q.id ? q : x)),
   });
@@ -188,8 +206,8 @@ export async function updateBankQuestion(q: Question): Promise<void> {
 }
 
 export async function deleteBankQuestion(id: string): Promise<void> {
-  const local = readLocalBank();
-  writeLocalBank({
+  const local = await readBrowserBank();
+  await writeBrowserBank({
     ...local,
     questions: local.questions.filter((x) => x.id !== id),
   });
@@ -214,16 +232,16 @@ export async function createBankTopic(
     });
     if (res.ok) {
       const data = await res.json();
-      const local = readLocalBank();
-      writeLocalBank({ ...local, topics: data.topics });
+      const local = await readBrowserBank();
+      await writeBrowserBank({ ...local, topics: data.topics });
       return data.topics;
     }
   } catch {
     // Fallback
   }
-  const local = readLocalBank();
+  const local = await readBrowserBank();
   const next = [...local.topics, { id: `t-${Date.now().toString(36)}`, name, grade }];
-  writeLocalBank({ ...local, topics: next });
+  await writeBrowserBank({ ...local, topics: next });
   return next;
 }
 
@@ -234,15 +252,84 @@ export async function deleteBankTopic(id: string): Promise<TopicFolder[]> {
     });
     if (res.ok) {
       const data = await res.json();
-      const local = readLocalBank();
-      writeLocalBank({ ...local, topics: data.topics });
+      const local = await readBrowserBank();
+      await writeBrowserBank({ ...local, topics: data.topics });
       return data.topics;
     }
   } catch {
     // Fallback
   }
-  const local = readLocalBank();
+  const local = await readBrowserBank();
   const next = local.topics.filter((t) => t.id !== id);
-  writeLocalBank({ ...local, topics: next });
+  await writeBrowserBank({ ...local, topics: next });
   return next;
+}
+
+/**
+ * Xuất toàn bộ Ngân hàng câu hỏi + Chuyên đề ra file JSON sao lưu
+ */
+export function exportBankBackupJson(questions: Question[], topics: TopicFolder[]): void {
+  const payload = {
+    app: 'Phòng Thi Số',
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    topics,
+    questions,
+  };
+  const blob = new Blob([JSON.stringify(payload, null, 2)], {
+    type: 'application/json;charset=utf-8',
+  });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `phong-thi-so-backup-${new Date().toISOString().slice(0, 10)}.json`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+/**
+ * Khôi phục / gộp Ngân hàng từ file JSON sao lưu (chống trùng lặp)
+ */
+export async function importBankBackupJson(file: File): Promise<{
+  added: number;
+  skipped: number;
+  questions: Question[];
+  topics: TopicFolder[];
+}> {
+  const text = await file.text();
+  const parsed = JSON.parse(text);
+  const incomingQuestions: Question[] = Array.isArray(parsed.questions)
+    ? parsed.questions
+    : [];
+  const incomingTopics: TopicFolder[] = Array.isArray(parsed.topics)
+    ? parsed.topics
+    : [];
+
+  const local = await readBrowserBank();
+  const mergedTopics = mergeDefaultTopics([...local.topics, ...incomingTopics]);
+  const seen = new Set(local.questions.map((q) => `${q.part}|${q.stem.trim()}`));
+
+  let added = 0;
+  let skipped = 0;
+  let maxIdx = local.questions.reduce((m, q) => Math.max(m, q.index || 0), 0);
+  const mergedQuestions = [...local.questions];
+
+  for (const q of incomingQuestions) {
+    const key = `${q.part}|${(q.stem || '').trim()}`;
+    if (seen.has(key)) {
+      skipped++;
+      continue;
+    }
+    seen.add(key);
+    maxIdx++;
+    mergedQuestions.push({
+      ...q,
+      id: q.id || `bq-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+      index: maxIdx,
+    });
+    added++;
+  }
+
+  await writeBrowserBank({ questions: mergedQuestions, topics: mergedTopics });
+  return { added, skipped, questions: mergedQuestions, topics: mergedTopics };
 }

@@ -1207,3 +1207,54 @@ body { margin: 0; font-family: "Segoe UI", system-ui, sans-serif; }
   background: #e0f2fe;
   color: #0369a1;
 }
+
+/* === Coverage Matrix Modal & Star/Copy enhancements === */
+.coverage-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.88rem;
+}
+.coverage-table th,
+.coverage-table td {
+  border: 1px solid var(--line);
+  padding: 0.45rem 0.6rem;
+  text-align: center;
+}
+.coverage-table thead th {
+  background: var(--bg);
+  font-weight: 700;
+}
+.coverage-table tfoot td {
+  background: var(--bg);
+}
+.cov-cell {
+  min-width: 36px;
+  padding: 0.2rem 0.5rem;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  font-weight: 700;
+  cursor: pointer;
+}
+.cov-cell.has {
+  background: rgba(37, 99, 235, 0.12);
+  color: var(--pri);
+  border-color: rgba(37, 99, 235, 0.25);
+}
+.cov-cell.has:hover {
+  background: var(--pri);
+  color: #fff;
+}
+.cov-cell.empty {
+  background: rgba(239, 68, 68, 0.06);
+  color: var(--muted);
+  opacity: 0.65;
+  cursor: default;
+}
+.cov-zero {
+  color: var(--muted);
+  opacity: 0.6;
+}
+.icon-btn-sm.star-on {
+  background: rgba(245, 158, 11, 0.12);
+  border-color: rgba(245, 158, 11, 0.35);
+}

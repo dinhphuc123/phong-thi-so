@@ -47,6 +47,7 @@ export interface Question {
   grade?: GradeFolder;
   topicId?: string;
   level?: CognitiveLevel;
+  starred?: boolean;
   contentHash?: string;
 }
 

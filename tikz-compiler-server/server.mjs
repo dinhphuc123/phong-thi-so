@@ -268,6 +268,7 @@ const server = http.createServer(async (req, res) => {
           grade: patch.grade !== undefined ? patch.grade : q.grade,
           topicId: patch.topicId !== undefined ? (patch.topicId || undefined) : q.topicId,
           level: patch.level !== undefined ? patch.level : q.level,
+          starred: patch.starred !== undefined ? patch.starred : q.starred,
         };
       });
       await writeDb(db);
