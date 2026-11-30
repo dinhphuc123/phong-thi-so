@@ -106,8 +106,14 @@ export function expandVnMacros(str: string): string {
     .replace(/\\renewcommand\{\\arraystretch\}\{[^}]*\}/g, '')
     .replace(/\\(centering|noindent|smallskip|medskip|bigskip|hfill|quad|qquad|small|footnotesize|scriptsize|tiny|normalsize|large|Large)\b/g, '')
     .replace(/\\(vspace|hspace)\*?\{[^}]*\}/g, '')
-    .replace(/^\s*[{}]\s*$/gm, '')
+    .replace(/^\s*[{}]+\s*$/gm, '')
     .replace(/\\immini\s*(?:\[[^\]]*\])?\s*/g, '');
+
+  // Dọn dấu ngoặc nhọn dư của \immini{text}{fig} nếu còn sót ở đầu/giữa dòng
+  out = out
+    .replace(/^\s*\{\s*/g, '')
+    .replace(/\s*\}\s*\{\s*/g, '\n')
+    .replace(/\s*\}\s*$/g, '');
 
   out = replaceBalancedCmd(
     out,

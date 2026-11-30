@@ -164,7 +164,9 @@ export const MathText: React.FC<MathTextProps> = ({
             .replace(/\s--\s/g, ' – ')
             .replace(/\\(quad|qquad|hfill|centering|noindent)\b/g, '')
             .replace(/\\(?:textit|emph)\{([^}]*)\}/g, '$1')
-            .replace(/\\textbf\{([^}]*)\}/g, '$1');
+            .replace(/\\textbf\{([^}]*)\}/g, '$1')
+            .replace(/^\s*\{\s*/g, '')
+            .replace(/^\s*[{}]+\s*$/gm, '');
           return (
             <React.Fragment key={idx}>
               {cleanText.split('\n').map((line, li) => (

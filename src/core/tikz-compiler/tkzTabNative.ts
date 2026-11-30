@@ -113,7 +113,7 @@ export function renderTkzTabToSvg(rawCode: string): string | null {
   const parts: string[] = [];
 
   parts.push(
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${totalW} ${totalH}" style="max-width:100%;height:auto;background:#fff;border-radius:6px;font-family:'Times New Roman',serif;">`
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${totalW}" height="${totalH}" viewBox="0 0 ${totalW} ${totalH}" style="max-width:100%;max-height:240px;width:auto;height:auto;display:block;margin:0 auto;background:#fff;border-radius:6px;font-family:'Times New Roman',serif;">`
   );
   parts.push(
     `<defs><marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#1e293b"/></marker></defs>`
