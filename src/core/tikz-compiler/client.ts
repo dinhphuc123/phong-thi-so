@@ -1,5 +1,5 @@
 import type { TikzBlock } from '../types';
-import { compileTikzInBrowserWasm } from './browserWasm';
+import { compileTikzWithSiglumWasm } from './siglumWasm';
 import { renderTkzTabToSvg } from './tkzTabNative';
 
 export interface CompileTikzRequest {
@@ -112,8 +112,8 @@ export async function compileTikzBlock(
     }
   }
 
-  // Tầng 2B: Biên dịch TikZ tổng quát -> SVG trên trình duyệt bằng WASM (TikZJax)
-  const wasmRes = await compileTikzInBrowserWasm(block.rawCode);
+  // Tầng 2B: Biên dịch TikZ tổng quát bằng lõi Siglum WASM (TeX Live 2026 pdfLaTeX) + pdf.js
+  const wasmRes = await compileTikzWithSiglumWasm(block.rawCode, preamble);
   if (wasmRes.ok && wasmRes.svg) {
     return {
       ...block,
@@ -130,6 +130,6 @@ export async function compileTikzBlock(
     status: 'error',
     errorLog:
       wasmRes.error ||
-      `Không kết nối được Local Compiler (${compilerUrl}) và WASM trên trình duyệt không dịch được khối TikZ này.`,
+      `Không kết nối được Local Compiler (${compilerUrl}) và Siglum WASM không dịch được khối TikZ này.`,
   };
 }
