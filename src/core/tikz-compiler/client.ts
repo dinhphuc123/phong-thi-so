@@ -1,5 +1,6 @@
 import type { TikzBlock } from '../types';
 import { compileTikzInBrowserWasm } from './browserWasm';
+import { renderTkzTabToSvg } from './tkzTabNative';
 
 export interface CompileTikzRequest {
   code: string;
@@ -24,6 +25,28 @@ export async function sha256Hex(input: string): Promise<string> {
     .join('');
 }
 
+let cachedHealth: { url: string; ok: boolean; ts: number } | null = null;
+
+async function isCompilerServerReachable(compilerUrl: string): Promise<boolean> {
+  const now = Date.now();
+  if (cachedHealth && cachedHealth.url === compilerUrl && now - cachedHealth.ts < 15000) {
+    return cachedHealth.ok;
+  }
+  try {
+    const healthUrl = compilerUrl.replace(/\/api\/compile-tikz\/?$/, '/health');
+    const controller = new AbortController();
+    const tid = window.setTimeout(() => controller.abort(), 1200);
+    const res = await fetch(healthUrl, { signal: controller.signal });
+    window.clearTimeout(tid);
+    const ok = res.ok;
+    cachedHealth = { url: compilerUrl, ok, ts: now };
+    return ok;
+  } catch {
+    cachedHealth = { url: compilerUrl, ok: false, ts: now };
+    return false;
+  }
+}
+
 export async function compileTikzBlock(
   block: TikzBlock,
   preamble: string,
@@ -31,52 +54,63 @@ export async function compileTikzBlock(
 ): Promise<TikzBlock> {
   const hash = await sha256Hex(`${preamble}\n---\n${block.rawCode}`);
 
-  // Tầng 1: Thử gọi Local / Custom Compiler (timeout nhanh 3s nếu là localhost để fallback WASM tức thì)
+  // Tầng 1: Kiểm tra nhanh /health (1.2s) -> nếu Local/Cloud Server đang bật thì dịch với timeout rộng 25s
   if (compilerUrl && compilerUrl.trim() !== 'wasm') {
-    const controller = new AbortController();
-    const isLocal = /localhost|127\.0\.0\.1/.test(compilerUrl);
-    const timeoutId = window.setTimeout(
-      () => controller.abort(),
-      isLocal ? 3000 : 15000
-    );
-    try {
-      const res = await fetch(compilerUrl, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        signal: controller.signal,
-        body: JSON.stringify({
-          code: block.rawCode,
-          preamble,
-          smartDarkMode: true,
-        } satisfies CompileTikzRequest),
-      });
-      window.clearTimeout(timeoutId);
-      const data = (await res.json()) as CompileTikzResponse;
-      if (res.ok && data.ok && data.svg) {
-        return {
-          ...block,
-          hash,
-          svgInline: data.svg,
-          status: 'done',
-          errorLog: undefined,
-        };
+    const alive = await isCompilerServerReachable(compilerUrl);
+    if (alive) {
+      const controller = new AbortController();
+      const timeoutId = window.setTimeout(() => controller.abort(), 25000);
+      try {
+        const res = await fetch(compilerUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          signal: controller.signal,
+          body: JSON.stringify({
+            code: block.rawCode,
+            preamble,
+            smartDarkMode: true,
+          } satisfies CompileTikzRequest),
+        });
+        window.clearTimeout(timeoutId);
+        const data = (await res.json()) as CompileTikzResponse;
+        if (res.ok && data.ok && data.svg) {
+          return {
+            ...block,
+            hash,
+            svgInline: data.svg,
+            status: 'done',
+            errorLog: undefined,
+          };
+        }
+        if (res.status === 422) {
+          return {
+            ...block,
+            hash,
+            status: 'error',
+            errorLog: data.error || data.log || `HTTP ${res.status}`,
+          };
+        }
+      } catch {
+        window.clearTimeout(timeoutId);
       }
-      // Nếu server chạy nhưng báo lỗi cú pháp LaTeX, trả lỗi thật
-      if (res.status === 422) {
-        return {
-          ...block,
-          hash,
-          status: 'error',
-          errorLog: data.error || data.log || `HTTP ${res.status}`,
-        };
-      }
-    } catch {
-      window.clearTimeout(timeoutId);
-      // Không kết nối được Local Server (VD: đang chạy trên Vercel) -> Tự động chuyển sang Tầng 2: WASM trên trình duyệt!
     }
   }
 
-  // Tầng 2: Biên dịch TikZ -> SVG trực tiếp trên trình duyệt bằng WASM (TikZJax)
+  // Tầng 2A (Tức thì 0ms trên Vercel & Mobile): Bảng biến thiên \tkzTabInit -> SVG thuần
+  if (block.rawCode.includes('\\tkzTabInit')) {
+    const nativeSvg = renderTkzTabToSvg(block.rawCode);
+    if (nativeSvg) {
+      return {
+        ...block,
+        hash,
+        svgInline: nativeSvg,
+        status: 'done',
+        errorLog: undefined,
+      };
+    }
+  }
+
+  // Tầng 2B: Biên dịch TikZ tổng quát -> SVG trên trình duyệt bằng WASM (TikZJax)
   const wasmRes = await compileTikzInBrowserWasm(block.rawCode);
   if (wasmRes.ok && wasmRes.svg) {
     return {
