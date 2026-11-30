@@ -74,6 +74,27 @@ export const RealExamView: React.FC<RealExamViewProps> = ({
   const [flagged, setFlagged] = useState<Set<string>>(new Set());
   const [submitted, setSubmitted] = useState(false);
   const [confirmUnanswered, setConfirmUnanswered] = useState<number | null>(null);
+  const [tabSwitchCount, setTabSwitchCount] = useState(0);
+  const [tabWarning, setTabWarning] = useState<string | null>(null);
+  const [mobilePaletteOpen, setMobilePaletteOpen] = useState(false);
+
+  // Chống chuyển tab (Cảnh báo mềm + ghi nhận vào bài nộp)
+  useEffect(() => {
+    if (!started || submitted) return;
+    const onVisChange = () => {
+      if (document.hidden) {
+        setTabSwitchCount((c) => {
+          const next = c + 1;
+          setTabWarning(
+            `⚠️ Phát hiện rời khỏi màn hình làm bài (lần thứ ${next}). Hệ thống đã ghi nhận vào bài nộp.`
+          );
+          return next;
+        });
+      }
+    };
+    document.addEventListener('visibilitychange', onVisChange);
+    return () => document.removeEventListener('visibilitychange', onVisChange);
+  }, [started, submitted]);
 
   useEffect(() => {
     onActiveChange?.(started && !submitted);
@@ -165,6 +186,7 @@ export const RealExamView: React.FC<RealExamViewProps> = ({
       totalScore: gradeResult.totalScore,
       maxScore: gradeResult.maxScore,
       grades: gradeResult.grades,
+      tabSwitchCount,
       startedAt,
       submittedAt: Date.now(),
     };
@@ -212,6 +234,8 @@ export const RealExamView: React.FC<RealExamViewProps> = ({
     setDisplayQuestions(prepared);
     setAnswers({});
     setFlagged(new Set());
+    setTabSwitchCount(0);
+    setTabWarning(null);
     setSubmitted(false);
     setStartedAt(Date.now());
     setSecondsLeft(durationMinutes * 60);
@@ -319,6 +343,12 @@ export const RealExamView: React.FC<RealExamViewProps> = ({
             <span className={`clock-pill ${secondsLeft < 300 ? 'low' : ''}`}>
               <Clock size={15} /> {formatClock(secondsLeft)}
             </span>
+            <button
+              className="btn secondary mobile-pal-toggle"
+              onClick={() => setMobilePaletteOpen((v) => !v)}
+            >
+              📋 Sơ đồ ({answeredCount}/{displayQuestions.length})
+            </button>
             {submitted ? (
               <>
                 <span className="score-badge">
@@ -343,6 +373,15 @@ export const RealExamView: React.FC<RealExamViewProps> = ({
             )}
           </div>
         </div>
+
+        {tabWarning && !submitted && (
+          <div className="tab-warn-banner">
+            <span>{tabWarning}</span>
+            <button className="link-btn" onClick={() => setTabWarning(null)}>
+              Đã hiểu
+            </button>
+          </div>
+        )}
 
         {displayQuestions.map((q, qIdx) => {
           const ans = answers[q.id];
@@ -440,6 +479,7 @@ export const RealExamView: React.FC<RealExamViewProps> = ({
                   <label>Đáp án:</label>
                   <input
                     disabled={submitted}
+                    inputMode="decimal"
                     value={ans?.part === 3 ? ans.value : ''}
                     onChange={(e) =>
                       setAnswers((prev) => ({
@@ -447,7 +487,7 @@ export const RealExamView: React.FC<RealExamViewProps> = ({
                         [q.id]: { part: 3, value: e.target.value },
                       }))
                     }
-                    placeholder="Nhập số (VD: 10 hoặc -2.5)"
+                    placeholder="Nhập số hoặc phân số (VD: 2,5 hoặc -3/4)"
                   />
                 </div>
               )}
@@ -460,8 +500,8 @@ export const RealExamView: React.FC<RealExamViewProps> = ({
         })}
       </div>
 
-      {/* Sticky Right Question Palette */}
-      <aside className="exam-palette">
+      {/* Sticky Right Question Palette (Drawer on Mobile) */}
+      <aside className={`exam-palette ${mobilePaletteOpen ? 'mobile-open' : ''}`}>
         <h4>Sơ đồ câu hỏi</h4>
         <div className="progress-bar-track">
           <div className="progress-bar-fill" style={{ width: `${progressPct}%` }} />

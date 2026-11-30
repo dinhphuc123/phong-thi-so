@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect, lazy, Suspense } from 'react';
 import {
   Moon,
   Sun,
@@ -15,16 +15,36 @@ import {
   sha256Hex,
 } from './core/tikz-compiler/client';
 import { AppSidebar, type AppMode } from './features/layout/AppSidebar';
-import { QuestionBankView } from './features/studio/QuestionBankView';
-import { ExamBankView } from './features/studio/ExamBankView';
-import { PublishExamModal } from './features/studio/PublishExamModal';
-import { QuestionEditorModal } from './features/studio/QuestionEditorModal';
-import { TikzEditorModal } from './features/studio/TikzEditorModal';
-import { CoverageMatrixModal } from './features/studio/CoverageMatrixModal';
-import { WhiteboardModal } from './features/classroom/WhiteboardModal';
-import { SlideModeView } from './features/classroom/SlideModeView';
 import { RealExamView } from './features/exam-player/RealExamView';
-import { AnalyticsDashboard } from './features/analytics/AnalyticsDashboard';
+
+// Tách code (Lazy-load) các phân hệ dành riêng cho Giáo viên để link thi của Học sinh tải siêu nhẹ trên 4G
+const QuestionBankView = lazy(() =>
+  import('./features/studio/QuestionBankView').then((m) => ({ default: m.QuestionBankView }))
+);
+const ExamBankView = lazy(() =>
+  import('./features/studio/ExamBankView').then((m) => ({ default: m.ExamBankView }))
+);
+const PublishExamModal = lazy(() =>
+  import('./features/studio/PublishExamModal').then((m) => ({ default: m.PublishExamModal }))
+);
+const QuestionEditorModal = lazy(() =>
+  import('./features/studio/QuestionEditorModal').then((m) => ({ default: m.QuestionEditorModal }))
+);
+const TikzEditorModal = lazy(() =>
+  import('./features/studio/TikzEditorModal').then((m) => ({ default: m.TikzEditorModal }))
+);
+const CoverageMatrixModal = lazy(() =>
+  import('./features/studio/CoverageMatrixModal').then((m) => ({ default: m.CoverageMatrixModal }))
+);
+const WhiteboardModal = lazy(() =>
+  import('./features/classroom/WhiteboardModal').then((m) => ({ default: m.WhiteboardModal }))
+);
+const SlideModeView = lazy(() =>
+  import('./features/classroom/SlideModeView').then((m) => ({ default: m.SlideModeView }))
+);
+const AnalyticsDashboard = lazy(() =>
+  import('./features/analytics/AnalyticsDashboard').then((m) => ({ default: m.AnalyticsDashboard }))
+);
 import {
   deleteExam,
   getCachedTikzSvg,
@@ -637,6 +657,7 @@ export default function App() {
         )}
 
         <div className="workspace-main">
+          <Suspense fallback={<div className="empty-state">Đang tải giao diện...</div>}>
           {mode === 'studio' && (
             <QuestionBankView
               rawTex={rawTex}
@@ -724,9 +745,11 @@ export default function App() {
               submissions={submissions}
             />
           )}
+          </Suspense>
         </div>
       </div>
 
+      <Suspense fallback={null}>
       {publishModalExam !== undefined && (
         <PublishExamModal
           existingExam={publishModalExam}
@@ -770,6 +793,7 @@ export default function App() {
       )}
 
       <WhiteboardModal open={wbOpen} onClose={() => setWbOpen(false)} />
+      </Suspense>
     </div>
   );
 }

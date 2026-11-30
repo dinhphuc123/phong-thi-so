@@ -123,6 +123,7 @@ export const AnalyticsDashboard: React.FC<AnalyticsDashboardProps> = ({
                     <th>Họ và tên</th>
                     <th>Lớp</th>
                     <th>Điểm</th>
+                    <th>Rời tab</th>
                     <th>Thời điểm nộp</th>
                   </tr>
                 </thead>
@@ -138,6 +139,15 @@ export const AnalyticsDashboard: React.FC<AnalyticsDashboardProps> = ({
                         <strong>
                           {s.totalScore} / {s.maxScore}
                         </strong>
+                      </td>
+                      <td>
+                        {s.tabSwitchCount && s.tabSwitchCount > 0 ? (
+                          <span style={{ color: '#dc2626', fontWeight: 700 }}>
+                            ⚠️ {s.tabSwitchCount} lần
+                          </span>
+                        ) : (
+                          <span style={{ color: '#16a34a' }}>0</span>
+                        )}
                       </td>
                       <td>{new Date(s.submittedAt).toLocaleString('vi-VN')}</td>
                     </tr>

@@ -102,6 +102,7 @@ export interface Submission {
   totalScore: number;
   maxScore: number;
   grades: QuestionGrade[];
+  tabSwitchCount?: number;
   startedAt: number;
   submittedAt: number;
 }

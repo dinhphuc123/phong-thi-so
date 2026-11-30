@@ -12,7 +12,43 @@ export function normalizeShortAnswer(raw: string): string {
     .replace(/\s+/g, '')
     .replace(/,/g, '.')
     .replace(/−/g, '-')
+    .replace(/^\\(?:d|t)?frac\{([^}]+)\}\{([^}]+)\}$/, '$1/$2')
     .toLowerCase();
+}
+
+/**
+ * Chuyển chuỗi đáp án (số thập phân hoặc phân số a/b) thành số thực để so sánh thông minh:
+ * VD: "2,5" == "2.5" == "5/2" == "2.50"
+ */
+export function parseMathNumber(raw: string): number | null {
+  const norm = normalizeShortAnswer(raw);
+  if (!norm) return null;
+  if (/^[+-]?\d+(\.\d+)?$/.test(norm)) {
+    const v = Number(norm);
+    return Number.isFinite(v) ? v : null;
+  }
+  const frac = norm.match(/^([+-]?\d+(?:\.\d+)?)\/([+-]?\d+(?:\.\d+)?)$/);
+  if (frac) {
+    const num = Number(frac[1]);
+    const den = Number(frac[2]);
+    if (Number.isFinite(num) && Number.isFinite(den) && den !== 0) {
+      return num / den;
+    }
+  }
+  return null;
+}
+
+export function isShortAnswerMatch(expectedRaw: string, actualRaw: string): boolean {
+  const expected = normalizeShortAnswer(expectedRaw);
+  const actual = normalizeShortAnswer(actualRaw);
+  if (!expected || !actual) return false;
+  if (expected === actual) return true;
+  const eNum = parseMathNumber(expected);
+  const aNum = parseMathNumber(actual);
+  if (eNum !== null && aNum !== null) {
+    return Math.abs(eNum - aNum) <= 1e-4;
+  }
+  return false;
 }
 
 export function gradeQuestion(
@@ -59,9 +95,7 @@ export function gradeQuestion(
   if (!answer || answer.part !== 3 || !answer.value.trim()) {
     return { questionId: q.id, part: 3, earned: 0, max, status: 'unanswered' };
   }
-  const expected = normalizeShortAnswer(q.shortAnswer ?? '');
-  const actual = normalizeShortAnswer(answer.value);
-  const isRight = expected.length > 0 && actual === expected;
+  const isRight = isShortAnswerMatch(q.shortAnswer ?? '', answer.value);
   return {
     questionId: q.id,
     part: 3,

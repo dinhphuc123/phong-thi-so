@@ -94,6 +94,7 @@ export function exportSubmissionsToCsv(
     'Điểm đạt được',
     'Điểm tối đa',
     'Thời gian làm (phút)',
+    'Số lần rời tab',
     'Thời điểm nộp',
   ];
   const rows = submissions.map((s, idx) => {
@@ -109,6 +110,7 @@ export function exportSubmissionsToCsv(
       String(s.totalScore),
       String(s.maxScore),
       String(mins),
+      String(s.tabSwitchCount ?? 0),
       `"${dateStr}"`,
     ].join(',');
   });
