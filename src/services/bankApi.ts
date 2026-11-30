@@ -4,6 +4,7 @@ import type {
   Question,
   TopicFolder,
 } from '../core/types';
+import { DEFAULT_TOPICS } from '../core/classifier/topicClassifier';
 
 export const BANK_API_BASE = 'http://localhost:4123';
 
@@ -15,13 +16,14 @@ export interface BankSnapshot {
 
 const LOCAL_BANK_KEY = 'eln_local_bank_v8';
 
-const DEFAULT_TOPICS: TopicFolder[] = [
-  { id: 't-12-kshs', name: 'Khảo sát hàm số', grade: 'Lớp 12' },
-  { id: 't-12-oxyz', name: 'Hình học Oxyz', grade: 'Lớp 12' },
-  { id: 't-12-tp', name: 'Nguyên hàm - Tích phân', grade: 'Lớp 12' },
-  { id: 't-12-tk', name: 'Thống kê - Xác suất', grade: 'Lớp 12' },
-  { id: 't-thpt-th', name: 'Đề tổng hợp THPT', grade: 'Ôn thi THPT' },
-];
+function mergeDefaultTopics(existing: unknown): TopicFolder[] {
+  const list: TopicFolder[] = Array.isArray(existing) ? [...existing] : [];
+  const ids = new Set(list.map((t) => t.id));
+  for (const dt of DEFAULT_TOPICS) {
+    if (!ids.has(dt.id)) list.push(dt);
+  }
+  return list;
+}
 
 function readLocalBank(): { questions: Question[]; topics: TopicFolder[] } {
   try {
@@ -30,7 +32,7 @@ function readLocalBank(): { questions: Question[]; topics: TopicFolder[] } {
     const parsed = JSON.parse(raw);
     return {
       questions: Array.isArray(parsed.questions) ? parsed.questions : [],
-      topics: Array.isArray(parsed.topics) ? parsed.topics : [...DEFAULT_TOPICS],
+      topics: mergeDefaultTopics(parsed.topics),
     };
   } catch {
     return { questions: [], topics: [...DEFAULT_TOPICS] };
@@ -115,14 +117,57 @@ export async function importToBank(params: {
       ...q,
       id: `bq-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
       index: maxIdx,
-      grade: params.grade,
-      topicId: params.topicId || undefined,
-      level: params.level,
+      grade: q.grade || params.grade,
+      topicId: q.topicId || params.topicId || undefined,
+      level: q.level || params.level,
     });
     added++;
   }
   writeLocalBank({ questions: merged, topics: local.topics });
   return { added, skipped, questions: merged, source: 'local' };
+}
+
+export interface BulkQuestionPatch {
+  id: string;
+  grade?: GradeFolder;
+  topicId?: string;
+  level?: CognitiveLevel;
+}
+
+export async function bulkUpdateBankQuestions(
+  updates: BulkQuestionPatch[]
+): Promise<Question[]> {
+  const map = new Map(updates.map((u) => [u.id, u]));
+  const local = readLocalBank();
+  const nextQuestions = local.questions.map((q) => {
+    const patch = map.get(q.id);
+    if (!patch) return q;
+    return {
+      ...q,
+      grade: patch.grade !== undefined ? patch.grade : q.grade,
+      topicId: patch.topicId !== undefined ? (patch.topicId || undefined) : q.topicId,
+      level: patch.level !== undefined ? patch.level : q.level,
+    };
+  });
+  writeLocalBank({ ...local, questions: nextQuestions });
+
+  try {
+    const res = await fetch(`${BANK_API_BASE}/api/bank/questions/bulk-update`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ updates }),
+    });
+    if (res.ok) {
+      const data = await res.json();
+      if (Array.isArray(data.questions)) {
+        writeLocalBank({ ...local, questions: data.questions });
+        return data.questions;
+      }
+    }
+  } catch {
+    // Offline fallback already saved
+  }
+  return nextQuestions;
 }
 
 export async function updateBankQuestion(q: Question): Promise<void> {

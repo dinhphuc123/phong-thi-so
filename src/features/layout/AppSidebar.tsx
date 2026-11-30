@@ -211,6 +211,23 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
               <span className="sb-mini-cnt">{questions.length}</span>
             </button>
 
+            <button
+              className={`sb-tree-btn ${
+                activeTopicId === '__unclassified__' ? 'active' : ''
+              }`}
+              onClick={() => {
+                onSelectGrade('Tất cả');
+                onSelectTopic('__unclassified__');
+                onSelectMode('studio');
+              }}
+              title="Lọc các câu hỏi chưa được gán vào Chuyên đề nào"
+            >
+              <span>⚠️ Chưa phân loại</span>
+              <span className="sb-mini-cnt">
+                {questions.filter((q) => !q.topicId).length}
+              </span>
+            </button>
+
             {GRADES.map((g) => {
               const gCount = questions.filter((q) => (q.grade || 'Lớp 12') === g).length;
               const gTopics = topics.filter((t) => t.grade === g);

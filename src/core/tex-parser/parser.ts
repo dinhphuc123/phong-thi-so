@@ -1,4 +1,5 @@
 import type { Question, QuestionOption, QuestionPart, TikzBlock, TikzStep } from '../types';
+import { classifyQuestion, parseExTestId } from '../classifier/topicClassifier';
 
 export interface ParsedTexResult {
   preamble: string;
@@ -325,8 +326,7 @@ function extractFourChoices(
  */
 export function parseTexDocument(rawTex: string): ParsedTexResult {
   const preamble = extractPreamble(rawTex);
-  const cleanSrc = stripTexComments(rawTex);
-  const tikzMacros = extractTikzMacros(cleanSrc);
+  const tikzMacros = extractTikzMacros(stripTexComments(rawTex));
   const exRegex = /\\begin\{ex\}([\s\S]*?)\\end\{ex\}/g;
 
   const questions: Question[] = [];
@@ -334,10 +334,12 @@ export function parseTexDocument(rawTex: string): ParsedTexResult {
   let m: RegExpExecArray | null;
   let seq = 0;
 
-  while ((m = exRegex.exec(cleanSrc)) !== null) {
+  while ((m = exRegex.exec(rawTex)) !== null) {
     seq++;
     const qId = `q-${seq}`;
-    let body = m[1].trim();
+    const rawExBlock = m[1];
+    const exIdClass = parseExTestId(rawExBlock);
+    let body = stripTexComments(rawExBlock).trim();
 
     // 1. Tách lời giải \loigiai{...}
     let solution: string | undefined;
@@ -378,7 +380,7 @@ export function parseTexDocument(rawTex: string): ParsedTexResult {
     const { cleaned, blocks } = extractTikzBlocks(expandedBody, qId);
     totalTikz += blocks.length;
 
-    questions.push({
+    const baseQ: Question = {
       id: qId,
       index: seq,
       part,
@@ -388,6 +390,14 @@ export function parseTexDocument(rawTex: string): ParsedTexResult {
       solution,
       tikzBlocks: blocks.length > 0 ? blocks : undefined,
       optionCols: 'auto',
+    };
+
+    const autoClass = exIdClass ?? classifyQuestion(baseQ);
+    questions.push({
+      ...baseQ,
+      grade: autoClass.grade,
+      topicId: autoClass.topicId,
+      level: autoClass.level,
     });
   }
 

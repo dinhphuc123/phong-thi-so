@@ -20,18 +20,36 @@ const DB_PATH = path.join(DATA_DIR, 'bank-db.json');
 
 const DEFAULT_TOPICS = [
   { id: 't-12-kshs', name: 'Khảo sát hàm số', grade: 'Lớp 12' },
-  { id: 't-12-oxyz', name: 'Hình học Oxyz', grade: 'Lớp 12' },
+  { id: 't-12-oxyz', name: 'Vectơ & Hệ tọa độ Oxyz', grade: 'Lớp 12' },
   { id: 't-12-tp', name: 'Nguyên hàm - Tích phân', grade: 'Lớp 12' },
   { id: 't-12-tk', name: 'Thống kê - Xác suất', grade: 'Lớp 12' },
+  { id: 't-11-lg', name: 'Hàm số lượng giác & PT', grade: 'Lớp 11' },
+  { id: 't-11-ds', name: 'Dãy số - Cấp số', grade: 'Lớp 11' },
+  { id: 't-11-ml', name: 'Hàm số Mũ - Logarit', grade: 'Lớp 11' },
+  { id: 't-11-hh', name: 'Hình học không gian 11', grade: 'Lớp 11' },
+  { id: 't-11-dh', name: 'Giới hạn & Đạo hàm', grade: 'Lớp 11' },
+  { id: 't-10-md', name: 'Mệnh đề - Tập hợp', grade: 'Lớp 10' },
+  { id: 't-10-hs', name: 'Hàm số bậc hai & BPT', grade: 'Lớp 10' },
+  { id: 't-10-oxy', name: 'Vectơ & Tọa độ Oxy', grade: 'Lớp 10' },
+  { id: 't-10-th', name: 'Tổ hợp - Xác suất 10', grade: 'Lớp 10' },
   { id: 't-thpt-th', name: 'Đề tổng hợp THPT', grade: 'Ôn thi THPT' },
 ];
+
+function mergeDefaultTopics(existing) {
+  const list = Array.isArray(existing) ? [...existing] : [];
+  const ids = new Set(list.map((t) => t.id));
+  for (const dt of DEFAULT_TOPICS) {
+    if (!ids.has(dt.id)) list.push(dt);
+  }
+  return list;
+}
 
 async function readDb() {
   try {
     const raw = await fs.readFile(DB_PATH, 'utf8');
     const parsed = JSON.parse(raw);
     return {
-      topics: Array.isArray(parsed.topics) ? parsed.topics : DEFAULT_TOPICS,
+      topics: mergeDefaultTopics(parsed.topics),
       questions: Array.isArray(parsed.questions) ? parsed.questions : [],
     };
   } catch {
@@ -233,6 +251,26 @@ const server = http.createServer(async (req, res) => {
         total: db.questions.length,
         questions: db.questions,
       });
+    }
+
+    if (req.method === 'POST' && pathname === '/api/bank/questions/bulk-update') {
+      const { updates = [] } = await readJsonBody(req);
+      const db = await readDb();
+      const map = new Map(updates.map((u) => [u.id, u]));
+      let updatedCount = 0;
+      db.questions = db.questions.map((q) => {
+        const patch = map.get(q.id);
+        if (!patch) return q;
+        updatedCount++;
+        return {
+          ...q,
+          grade: patch.grade !== undefined ? patch.grade : q.grade,
+          topicId: patch.topicId !== undefined ? (patch.topicId || undefined) : q.topicId,
+          level: patch.level !== undefined ? patch.level : q.level,
+        };
+      });
+      await writeDb(db);
+      return sendJson(res, 200, { ok: true, updatedCount, questions: db.questions });
     }
 
     if (req.method === 'PUT' && pathname.startsWith('/api/bank/questions/')) {

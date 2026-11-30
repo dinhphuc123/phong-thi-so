@@ -43,6 +43,7 @@ import {
   type TeacherProfile,
 } from './services/firebase/authService';
 import {
+  bulkUpdateBankQuestions,
   createBankTopic,
   deleteBankQuestion,
   deleteBankTopic,
@@ -50,6 +51,7 @@ import {
   importToBank,
   updateBankQuestion,
 } from './services/bankApi';
+import { classifyQuestion } from './core/classifier/topicClassifier';
 import type {
   CognitiveLevel,
   Exam,
@@ -217,7 +219,11 @@ export default function App() {
     return questions.filter((q) => {
       if (activeGrade !== 'Tất cả' && (q.grade || 'Lớp 12') !== activeGrade)
         return false;
-      if (activeTopicId && q.topicId !== activeTopicId) return false;
+      if (activeTopicId === '__unclassified__') {
+        if (q.topicId) return false;
+      } else if (activeTopicId && q.topicId !== activeTopicId) {
+        return false;
+      }
       if (activeLevel !== 'Tất cả' && q.level !== activeLevel) return false;
       return true;
     });
@@ -324,6 +330,80 @@ export default function App() {
       }`
     );
     setTimeout(() => setSaveToast(null), 4000);
+  };
+
+  const handleAutoClassifyAll = async () => {
+    const targets = questions.filter((q) => !q.topicId);
+    if (targets.length === 0) {
+      setSaveToast('✅ Tất cả câu hỏi trong Ngân hàng đã được phân loại!');
+      setTimeout(() => setSaveToast(null), 3000);
+      return;
+    }
+    const patches = targets
+      .map((q) => {
+        const res = classifyQuestion(q, topics);
+        if (!res.topicId) return null;
+        return {
+          id: q.id,
+          grade: res.grade,
+          topicId: res.topicId,
+          level: res.level,
+        };
+      })
+      .filter((x): x is NonNullable<typeof x> => x !== null);
+
+    if (patches.length === 0) {
+      setSaveToast(
+        '⚠️ Không nhận diện được thêm chuyên đề nào — bạn có thể chọn và gán thủ công.'
+      );
+      setTimeout(() => setSaveToast(null), 4000);
+      return;
+    }
+
+    const updated = await bulkUpdateBankQuestions(patches);
+    setQuestions(updated);
+    setSaveToast(
+      `✨ Đã tự động phân loại ${patches.length}/${targets.length} câu hỏi vào các Chuyên đề!`
+    );
+    setTimeout(() => setSaveToast(null), 4500);
+  };
+
+  const handleBulkAssign = async (
+    ids: string[],
+    grade: GradeFolder,
+    topicId: string,
+    level: CognitiveLevel
+  ) => {
+    if (ids.length === 0) return;
+    const matchedTopic = topics.find((t) => t.id === topicId);
+    const effectiveGrade = matchedTopic ? matchedTopic.grade : grade;
+    const patches = ids.map((id) => ({
+      id,
+      grade: effectiveGrade,
+      topicId: topicId || undefined,
+      level,
+    }));
+    const updated = await bulkUpdateBankQuestions(patches);
+    setQuestions(updated);
+    setSaveToast(`✅ Đã gán Chuyên đề & Mức độ cho ${ids.length} câu hỏi!`);
+    setTimeout(() => setSaveToast(null), 3500);
+  };
+
+  const handleQuickClassifyOne = async (
+    q: Question,
+    topicId: string,
+    level?: CognitiveLevel
+  ) => {
+    const matchedTopic = topics.find((t) => t.id === topicId);
+    const updated = await bulkUpdateBankQuestions([
+      {
+        id: q.id,
+        grade: matchedTopic ? matchedTopic.grade : q.grade,
+        topicId: topicId || '',
+        level: level ?? q.level,
+      },
+    ]);
+    setQuestions(updated);
   };
 
   const handleDeleteQuestion = async (qId: string) => {
@@ -543,6 +623,9 @@ export default function App() {
               onChangeCompilerUrl={setCompilerUrl}
               onParseTex={handleParseTex}
               onSaveToBank={(g, tid, lv) => void handleSaveToBank(g, tid, lv)}
+              onAutoClassifyAll={() => void handleAutoClassifyAll()}
+              onBulkAssign={(ids, g, tid, lv) => void handleBulkAssign(ids, g, tid, lv)}
+              onQuickClassifyOne={(q, tid, lv) => void handleQuickClassifyOne(q, tid, lv)}
               onDeleteQuestion={(id) => void handleDeleteQuestion(id)}
               onUploadFile={(f) => void handleUploadFile(f)}
               onToggleSelect={(qId) =>

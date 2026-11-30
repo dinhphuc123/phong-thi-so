@@ -16,6 +16,8 @@ import {
   ChevronRight,
   Database,
   Trash2,
+  Sparkles,
+  Tag,
 } from 'lucide-react';
 import { MathText } from '../../core/math-renderer/MathText';
 import {
@@ -52,6 +54,18 @@ interface QuestionBankViewProps {
   onChangeCompilerUrl: (val: string) => void;
   onParseTex: () => void;
   onSaveToBank: (grade: GradeFolder, topicId: string, level: CognitiveLevel) => void;
+  onAutoClassifyAll: () => void;
+  onBulkAssign: (
+    ids: string[],
+    grade: GradeFolder,
+    topicId: string,
+    level: CognitiveLevel
+  ) => void;
+  onQuickClassifyOne: (
+    q: Question,
+    topicId: string,
+    level?: CognitiveLevel
+  ) => void;
   onDeleteQuestion: (qId: string) => void;
   onUploadFile: (file: File) => void;
   onToggleSelect: (qId: string) => void;
@@ -79,6 +93,9 @@ export const QuestionBankView: React.FC<QuestionBankViewProps> = ({
   onChangeCompilerUrl,
   onParseTex,
   onSaveToBank,
+  onAutoClassifyAll,
+  onBulkAssign,
+  onQuickClassifyOne,
   onDeleteQuestion,
   onUploadFile,
   onToggleSelect,
@@ -240,6 +257,29 @@ export const QuestionBankView: React.FC<QuestionBankViewProps> = ({
             >
               <Database size={14} /> Lưu vào Ngân hàng
             </button>
+            <button
+              className="btn secondary"
+              onClick={onAutoClassifyAll}
+              title="Tự động nhận diện mã ID ex_test và từ khóa Toán học để phân loại tất cả câu chưa có chuyên đề"
+            >
+              <Sparkles size={14} /> Tự động phân loại
+            </button>
+            {selectedIds.size > 0 && (
+              <button
+                className="btn primary"
+                onClick={() =>
+                  onBulkAssign(
+                    Array.from(selectedIds),
+                    importGrade,
+                    importTopicId,
+                    importLevel
+                  )
+                }
+                title="Gán Khối, Chuyên đề và Mức độ đang chọn cho tất cả các câu đã tích chọn"
+              >
+                <Tag size={14} /> Gán cho {selectedIds.size} câu
+              </button>
+            )}
           </div>
 
           {saveToast && <span className="save-toast">{saveToast}</span>}
@@ -372,7 +412,38 @@ export const QuestionBankView: React.FC<QuestionBankViewProps> = ({
                 </button>
                 <div className="card-badges">
                   <span className={`part-tag p${q.part}`}>P{q.part}</span>
-                  {q.level && <span className="level-tag">{q.level}</span>}
+                  <select
+                    className="mini-sel"
+                    style={{ maxWidth: 155, fontSize: '0.74rem', padding: '0.15rem 0.3rem' }}
+                    value={q.topicId || ''}
+                    onChange={(e) => onQuickClassifyOne(q, e.target.value)}
+                    title="Đổi nhanh Chuyên đề của câu hỏi này"
+                  >
+                    <option value="">-- Chưa phân loại --</option>
+                    {topics.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.name}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    className="mini-sel"
+                    style={{ width: 58, fontSize: '0.74rem', padding: '0.15rem 0.25rem' }}
+                    value={q.level || 'TH'}
+                    onChange={(e) =>
+                      onQuickClassifyOne(
+                        q,
+                        q.topicId || '',
+                        e.target.value as CognitiveLevel
+                      )
+                    }
+                    title="Đổi nhanh Mức độ nhận thức"
+                  >
+                    <option value="NB">NB</option>
+                    <option value="TH">TH</option>
+                    <option value="VD">VD</option>
+                    <option value="VDC">VDC</option>
+                  </select>
                   {hasTikz && (
                     <span className={`tikz-tag ${hasErr ? 'err' : ''}`}>
                       {hasErr ? '⚠️ Lỗi TikZ' : `📐 ${q.tikzBlocks!.length} TikZ`}
