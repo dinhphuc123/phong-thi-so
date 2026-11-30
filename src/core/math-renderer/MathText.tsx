@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import katex from 'katex';
 import 'katex/dist/katex.min.css';
 import type { TikzBlock } from '../types';
@@ -8,7 +8,97 @@ interface MathTextProps {
   tikzBlocks?: TikzBlock[];
   className?: string;
   onSelectTikz?: (block: TikzBlock) => void;
+  onQuickCompileTikz?: (block: TikzBlock) => void;
+  autoRenderTikz?: boolean;
 }
+
+const TikzSlot: React.FC<{
+  block: TikzBlock;
+  onSelectTikz?: (block: TikzBlock) => void;
+  onQuickCompileTikz?: (block: TikzBlock) => void;
+  autoRenderTikz?: boolean;
+}> = ({ block, onSelectTikz, onQuickCompileTikz, autoRenderTikz }) => {
+  const ref = useRef<HTMLDivElement | null>(null);
+  const triggeredRef = useRef(false);
+
+  useEffect(() => {
+    if (!autoRenderTikz || !onQuickCompileTikz) return;
+    if (block.status !== 'pending' || block.svgInline || block.svgUrl) return;
+    if (triggeredRef.current) return;
+    const el = ref.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return;
+
+    const obs = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting) && !triggeredRef.current) {
+          triggeredRef.current = true;
+          obs.disconnect();
+          onQuickCompileTikz(block);
+        }
+      },
+      { rootMargin: '120px' }
+    );
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, [autoRenderTikz, block, onQuickCompileTikz]);
+
+  return (
+    <div
+      ref={ref}
+      className={`tikz-box tikz-${block.status}`}
+      onClick={() => onSelectTikz?.(block)}
+      title="Bấm để xem hoặc sửa mã TikZ"
+    >
+      {block.svgInline ? (
+        <div
+          className="tikz-svg"
+          dangerouslySetInnerHTML={{ __html: block.svgInline }}
+        />
+      ) : block.svgUrl ? (
+        <img src={block.svgUrl} alt={block.id} className="tikz-img" />
+      ) : (
+        <div className="tikz-placeholder">
+          {block.status === 'compiling' ? (
+            <span>⏳ Đang dựng hình TikZ...</span>
+          ) : block.status === 'error' ? (
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', justifyContent: 'center' }}>
+              <span>⚠️ Lỗi dựng hình</span>
+              {onQuickCompileTikz && (
+                <button
+                  type="button"
+                  className="btn secondary"
+                  style={{ padding: '0.22rem 0.6rem', fontSize: '0.78rem' }}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onQuickCompileTikz(block);
+                  }}
+                >
+                  🔄 Thử lại
+                </button>
+              )}
+              <span style={{ fontSize: '0.76rem', opacity: 0.75 }}>(Bấm để sửa mã)</span>
+            </div>
+          ) : onQuickCompileTikz ? (
+            <button
+              type="button"
+              className="btn secondary"
+              style={{ padding: '0.32rem 0.85rem', fontSize: '0.84rem' }}
+              onClick={(e) => {
+                e.stopPropagation();
+                onQuickCompileTikz(block);
+              }}
+              title="Biên dịch hình vẽ TikZ ngay lập tức (tự lưu cache IndexedDB)"
+            >
+              🖼 Dựng hình
+            </button>
+          ) : (
+            <span>📐 Hình TikZ (Chưa biên dịch)</span>
+          )}
+        </div>
+      )}
+    </div>
+  );
+};
 
 type Segment =
   | { type: 'text'; value: string }
@@ -60,6 +150,8 @@ export const MathText: React.FC<MathTextProps> = ({
   tikzBlocks,
   className,
   onSelectTikz,
+  onQuickCompileTikz,
+  autoRenderTikz,
 }) => {
   const segments = useMemo(() => tokenize(text || ''), [text]);
 
@@ -152,31 +244,13 @@ export const MathText: React.FC<MathTextProps> = ({
         if (!block) return null;
 
         return (
-          <div
+          <TikzSlot
             key={idx}
-            className={`tikz-box tikz-${block.status}`}
-            onClick={() => onSelectTikz?.(block)}
-            title="Bấm để xem hoặc sửa mã TikZ"
-          >
-            {block.svgInline ? (
-              <div
-                className="tikz-svg"
-                dangerouslySetInnerHTML={{ __html: block.svgInline }}
-              />
-            ) : block.svgUrl ? (
-              <img src={block.svgUrl} alt={block.id} className="tikz-img" />
-            ) : (
-              <div className="tikz-placeholder">
-                <span>
-                  {block.status === 'compiling'
-                    ? '⏳ Đang biên dịch TikZ → SVG...'
-                    : block.status === 'error'
-                    ? '⚠️ Lỗi biên dịch TikZ (Bấm để xem log & sửa)'
-                    : '📐 Hình TikZ (Chưa biên dịch)'}
-                </span>
-              </div>
-            )}
-          </div>
+            block={block}
+            onSelectTikz={onSelectTikz}
+            onQuickCompileTikz={onQuickCompileTikz}
+            autoRenderTikz={autoRenderTikz}
+          />
         );
       })}
     </span>

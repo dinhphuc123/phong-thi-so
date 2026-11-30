@@ -90,6 +90,8 @@ interface QuestionBankViewProps {
   onSetSelectedIds: (ids: Set<string>) => void;
   onEditQuestion: (q: Question) => void;
   onSelectTikz: (blk: TikzBlock) => void;
+  onQuickCompileTikz: (blk: TikzBlock) => void;
+  autoRenderTikz: boolean;
   onCompileCartTikz: () => void;
   onPublishCart: () => void;
   onLaunchSlideMode: () => void;
@@ -126,6 +128,8 @@ export const QuestionBankView: React.FC<QuestionBankViewProps> = ({
   onSetSelectedIds,
   onEditQuestion,
   onSelectTikz,
+  onQuickCompileTikz,
+  autoRenderTikz,
   onCompileCartTikz,
   onPublishCart,
   onLaunchSlideMode,
@@ -541,6 +545,8 @@ export const QuestionBankView: React.FC<QuestionBankViewProps> = ({
                   text={q.stem}
                   tikzBlocks={q.tikzBlocks}
                   onSelectTikz={onSelectTikz}
+                  onQuickCompileTikz={onQuickCompileTikz}
+                  autoRenderTikz={autoRenderTikz}
                 />
               </div>
 

@@ -186,6 +186,7 @@ export default function App() {
   const [showConvertStudio, setShowConvertStudio] = useState(false);
   const [showPrintPdf, setShowPrintPdf] = useState(false);
   const [showThemePicker, setShowThemePicker] = useState(false);
+  const [autoRenderTikz, setAutoRenderTikz] = useState(false);
   const [theme, setTheme] = useState<AppThemeId>(
     () => (localStorage.getItem('pts_theme_v1') as AppThemeId) || 'royal'
   );
@@ -456,6 +457,47 @@ export default function App() {
       },
     ]);
     setQuestions(updated);
+  };
+
+  const handleQuickCompileTikz = async (blk: TikzBlock) => {
+    // Sau lần bấm dựng hình đầu tiên, bật tự động dựng hình khi cuộn tới (giống S.Tex)
+    setAutoRenderTikz(true);
+    setQuestions((prev) =>
+      prev.map((q) =>
+        q.tikzBlocks?.some((b) => b.id === blk.id)
+          ? {
+              ...q,
+              tikzBlocks: q.tikzBlocks.map((b) =>
+                b.id === blk.id ? { ...b, status: 'compiling' } : b
+              ),
+            }
+          : q
+      )
+    );
+
+    const hash = await sha256Hex(`${preamble}\n---\n${blk.rawCode}`);
+    const cached = await getCachedTikzSvg(hash);
+    const compiled: TikzBlock = cached
+      ? { ...blk, hash, svgInline: cached, status: 'done', errorLog: undefined }
+      : await compileTikzBlock(blk, preamble, compilerUrl);
+
+    if (compiled.status === 'done' && compiled.svgInline && !cached) {
+      await saveCachedTikzSvg(hash, compiled.svgInline);
+    }
+
+    setQuestions((prev) =>
+      prev.map((q) => {
+        if (!q.tikzBlocks?.some((b) => b.id === blk.id)) return q;
+        const nextQ: Question = {
+          ...q,
+          tikzBlocks: q.tikzBlocks.map((b) => (b.id === blk.id ? compiled : b)),
+        };
+        if (compiled.status === 'done') {
+          void updateBankQuestion(nextQ);
+        }
+        return nextQ;
+      })
+    );
   };
 
   const handleToggleStar = async (q: Question) => {
@@ -729,6 +771,8 @@ export default function App() {
               onSetSelectedIds={setSelectedIds}
               onEditQuestion={setEditingQuestion}
               onSelectTikz={setEditingTikz}
+              onQuickCompileTikz={(blk) => void handleQuickCompileTikz(blk)}
+              autoRenderTikz={autoRenderTikz}
               onCompileCartTikz={() => void handleCompileCartTikz()}
               onPublishCart={() => setPublishModalExam(null)}
               onLaunchSlideMode={() => {
