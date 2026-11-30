@@ -17,6 +17,29 @@ const PORT = Number(process.env.PORT || 4123);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DATA_DIR = path.resolve(__dirname, '..', 'data');
 const DB_PATH = path.join(DATA_DIR, 'bank-db.json');
+const CACHE_DIR = path.join(DATA_DIR, 'tikz-cache');
+const MEM_CACHE = new Map();
+
+async function getDiskCache(hash) {
+  if (MEM_CACHE.has(hash)) return MEM_CACHE.get(hash);
+  try {
+    const val = await fs.readFile(path.join(CACHE_DIR, `${hash}.txt`), 'utf8');
+    MEM_CACHE.set(hash, val);
+    return val;
+  } catch {
+    return null;
+  }
+}
+
+async function setDiskCache(hash, svg) {
+  MEM_CACHE.set(hash, svg);
+  try {
+    await fs.mkdir(CACHE_DIR, { recursive: true });
+    await fs.writeFile(path.join(CACHE_DIR, `${hash}.txt`), svg, 'utf8');
+  } catch {
+    // Ignore read-only disk environments
+  }
+}
 
 const DEFAULT_TOPICS = [
   { id: 't-12-kshs', name: 'Khảo sát hàm số', grade: 'Lớp 12' },
@@ -98,6 +121,14 @@ function applySmartDarkMode(svg) {
 }
 
 async function compileTikz({ code, preamble = '', smartDarkMode = true }) {
+  const hash = crypto
+    .createHash('sha256')
+    .update(`${preamble}\n---\n${code}`)
+    .digest('hex')
+    .slice(0, 24);
+  const cached = await getDiskCache(hash);
+  if (cached) return { ok: true, svg: cached, cached: true };
+
   const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'eln-tikz-'));
   const texPath = path.join(tmpDir, 'fig.tex');
   const svgPath = path.join(tmpDir, 'fig.svg');
@@ -157,10 +188,9 @@ async function compileTikz({ code, preamble = '', smartDarkMode = true }) {
       });
       const pngBuf = await fs.readFile(pngPath);
       const b64 = pngBuf.toString('base64');
-      return {
-        ok: true,
-        svg: `<img src="data:image/png;base64,${b64}" alt="TikZ" style="max-width:100%;height:auto;border-radius:6px;background:#fff;padding:4px;" />`,
-      };
+      const imgHtml = `<img src="data:image/png;base64,${b64}" alt="TikZ" style="max-width:100%;height:auto;border-radius:6px;background:#fff;padding:4px;" />`;
+      await setDiskCache(hash, imgHtml);
+      return { ok: true, svg: imgHtml };
     }
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : String(err) };
@@ -204,6 +234,18 @@ const server = http.createServer(async (req, res) => {
       const payload = await readJsonBody(req);
       const result = await compileTikz(payload);
       return sendJson(res, result.ok ? 200 : 422, result);
+    }
+
+    // Biên dịch gộp theo lô (Batch) với Cache SHA-256 + chạy song song
+    if (req.method === 'POST' && pathname === '/api/compile-tikz-batch') {
+      const { items = [], preamble = '' } = await readJsonBody(req);
+      const results = await Promise.all(
+        items.map(async (it) => {
+          const r = await compileTikz({ code: it.code, preamble });
+          return { id: it.id, ...r };
+        })
+      );
+      return sendJson(res, 200, { ok: true, results });
     }
 
     // === PERSISTENT QUESTION BANK API ===
