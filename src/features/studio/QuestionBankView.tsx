@@ -26,6 +26,8 @@ import {
   BarChart2,
   HardDriveDownload,
   HardDriveUpload,
+  LayoutGrid,
+  LayoutList,
 } from 'lucide-react';
 import { MathText } from '../../core/math-renderer/MathText';
 import { SolutionBox } from '../classroom/SolutionBox';
@@ -138,6 +140,7 @@ export const QuestionBankView: React.FC<QuestionBankViewProps> = ({
   const [page, setPage] = useState(1);
   const [showAllSolutions, setShowAllSolutions] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
 
   const handleCopyTex = async (q: Question) => {
     const tex = exportQuestionsToTex([q], '', '');
@@ -462,21 +465,41 @@ export const QuestionBankView: React.FC<QuestionBankViewProps> = ({
                 {label}
               </button>
             ))}
+            <div className="view-toggle-group" title="Chuyển chế độ xem 1 cột / 2 cột">
+              <button
+                className={`q-pill ${viewMode === 'list' ? 'active' : ''}`}
+                onClick={() => setViewMode('list')}
+                title="Xem dạng danh sách 1 cột rộng"
+              >
+                <LayoutList size={14} /> 1 cột
+              </button>
+              <button
+                className={`q-pill ${viewMode === 'grid' ? 'active' : ''}`}
+                onClick={() => setViewMode('grid')}
+                title="Xem dạng lưới 2 cột"
+              >
+                <LayoutGrid size={14} /> 2 cột
+              </button>
+            </div>
           </div>
         </div>
       </section>
 
       {/* Card Grid */}
-      <section className="card-grid">
+      <section className={`card-grid ${viewMode === 'list' ? 'view-list' : 'view-grid'}`}>
         {pageItems.map((q) => {
           const isPicked = selectedIds.has(q.id);
           const hasErr = q.tikzBlocks?.some((b) => b.status === 'error');
           const hasTikz = Boolean(q.tikzBlocks?.length);
+          const isSingleColOpts =
+            q.part === 2 ||
+            Boolean(q.options?.some((o) => (o.content || '').length > 65));
           return (
             <article
               key={q.id}
               className={`bank-card ${isPicked ? 'picked' : ''}`}
             >
+              {/* Tier 1: Clean Single-Row Header */}
               <div className="bank-card-head">
                 <button
                   className="select-toggle"
@@ -487,13 +510,75 @@ export const QuestionBankView: React.FC<QuestionBankViewProps> = ({
                   ) : (
                     <Square size={18} />
                   )}
-                  <strong>Câu {q.index}</strong>
+                  <strong className="q-num-label">Câu {q.index}</strong>
+                  <span className={`part-tag p${q.part}`}>
+                    {q.part === 1 ? 'Phần I' : q.part === 2 ? 'Phần II (Đ/S)' : 'Phần III'}
+                  </span>
                 </button>
-                <div className="card-badges">
-                  <span className={`part-tag p${q.part}`}>P{q.part}</span>
+                <div className="card-head-right">
+                  {hasTikz && (
+                    <span className={`tikz-tag ${hasErr ? 'err' : ''}`}>
+                      {hasErr ? '⚠️ Lỗi TikZ' : `📐 ${q.tikzBlocks!.length} TikZ`}
+                    </span>
+                  )}
+                  <button
+                    className={`icon-btn-sm ${q.starred ? 'star-on' : ''}`}
+                    onClick={() => onToggleStar(q)}
+                    title={q.starred ? 'Bỏ đánh dấu câu hay' : 'Đánh dấu câu hay'}
+                  >
+                    <Star
+                      size={15}
+                      fill={q.starred ? '#f59e0b' : 'none'}
+                      color={q.starred ? '#f59e0b' : 'currentColor'}
+                    />
+                  </button>
+                </div>
+              </div>
+
+              {/* Tier 2: Question Body & Smart Options */}
+              <div className="bank-card-body">
+                <MathText
+                  text={q.stem}
+                  tikzBlocks={q.tikzBlocks}
+                  onSelectTikz={onSelectTikz}
+                />
+              </div>
+
+              {q.options && (
+                <div
+                  className={`bank-card-opts ${
+                    isSingleColOpts ? 'opts-single-col' : ''
+                  }`}
+                >
+                  {q.options.map((opt, idx) => (
+                    <div
+                      key={idx}
+                      className={`mini-opt ${opt.isCorrect ? 'is-true' : ''}`}
+                    >
+                      <strong className="mini-opt-lbl">{opt.label}.</strong>
+                      <div className="mini-opt-txt">
+                        <MathText text={opt.content} />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {q.part === 3 && (
+                <div className="short-ans-preview">
+                  Đáp án: <strong>{q.shortAnswer}</strong>
+                </div>
+              )}
+
+              {showAllSolutions && q.solution && (
+                <SolutionBox solution={q.solution} title="Lời giải chi tiết" />
+              )}
+
+              {/* Tier 3: Clean SaaS Footer */}
+              <div className="bank-card-footer">
+                <div className="card-footer-meta">
                   <select
-                    className="mini-sel"
-                    style={{ maxWidth: 155, fontSize: '0.74rem', padding: '0.15rem 0.3rem' }}
+                    className="mini-sel card-topic-sel"
                     value={q.topicId || ''}
                     onChange={(e) => onQuickClassifyOne(q, e.target.value)}
                     title="Đổi nhanh Chuyên đề của câu hỏi này"
@@ -506,8 +591,7 @@ export const QuestionBankView: React.FC<QuestionBankViewProps> = ({
                     ))}
                   </select>
                   <select
-                    className="mini-sel"
-                    style={{ width: 58, fontSize: '0.74rem', padding: '0.15rem 0.25rem' }}
+                    className="mini-sel card-level-sel"
                     value={q.level || 'TH'}
                     onChange={(e) =>
                       onQuickClassifyOne(
@@ -523,22 +607,9 @@ export const QuestionBankView: React.FC<QuestionBankViewProps> = ({
                     <option value="VD">VD</option>
                     <option value="VDC">VDC</option>
                   </select>
-                  {hasTikz && (
-                    <span className={`tikz-tag ${hasErr ? 'err' : ''}`}>
-                      {hasErr ? '⚠️ Lỗi TikZ' : `📐 ${q.tikzBlocks!.length} TikZ`}
-                    </span>
-                  )}
-                  <button
-                    className={`icon-btn-sm ${q.starred ? 'star-on' : ''}`}
-                    onClick={() => onToggleStar(q)}
-                    title={q.starred ? 'Bỏ đánh dấu câu hay' : 'Đánh dấu câu hay'}
-                  >
-                    <Star
-                      size={14}
-                      fill={q.starred ? '#f59e0b' : 'none'}
-                      color={q.starred ? '#f59e0b' : 'currentColor'}
-                    />
-                  </button>
+                </div>
+
+                <div className="card-footer-actions">
                   <button
                     className="icon-btn-sm"
                     onClick={() => void handleCopyTex(q)}
@@ -567,37 +638,6 @@ export const QuestionBankView: React.FC<QuestionBankViewProps> = ({
                   </button>
                 </div>
               </div>
-
-              <div className="bank-card-body">
-                <MathText
-                  text={q.stem}
-                  tikzBlocks={q.tikzBlocks}
-                  onSelectTikz={onSelectTikz}
-                />
-              </div>
-
-              {q.options && (
-                <div className="bank-card-opts">
-                  {q.options.map((opt, idx) => (
-                    <div
-                      key={idx}
-                      className={`mini-opt ${opt.isCorrect ? 'is-true' : ''}`}
-                    >
-                      <strong>{opt.label}.</strong> <MathText text={opt.content} />
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              {q.part === 3 && (
-                <div className="short-ans-preview">
-                  Đáp án: <strong>{q.shortAnswer}</strong>
-                </div>
-              )}
-
-              {showAllSolutions && q.solution && (
-                <SolutionBox solution={q.solution} title="Lời giải chi tiết" />
-              )}
             </article>
           );
         })}
