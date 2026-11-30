@@ -475,14 +475,23 @@ export default function App() {
       )
     );
 
-    const hash = await sha256Hex(`${preamble}\n---\n${blk.rawCode}`);
-    const cached = await getCachedTikzSvg(hash);
-    const compiled: TikzBlock = cached
-      ? { ...blk, hash, svgInline: cached, status: 'done', errorLog: undefined }
-      : await compileTikzBlock(blk, preamble, compilerUrl);
+    let compiled: TikzBlock;
+    try {
+      const hash = await sha256Hex(`${preamble}\n---\n${blk.rawCode}`);
+      const cached = await getCachedTikzSvg(hash);
+      compiled = cached
+        ? { ...blk, hash, svgInline: cached, status: 'done', errorLog: undefined }
+        : await compileTikzBlock(blk, preamble, compilerUrl);
 
-    if (compiled.status === 'done' && compiled.svgInline && !cached) {
-      await saveCachedTikzSvg(hash, compiled.svgInline);
+      if (compiled.status === 'done' && compiled.svgInline && !cached) {
+        await saveCachedTikzSvg(hash, compiled.svgInline);
+      }
+    } catch (err) {
+      compiled = {
+        ...blk,
+        status: 'error',
+        errorLog: err instanceof Error ? err.message : String(err),
+      };
     }
 
     setQuestions((prev) =>

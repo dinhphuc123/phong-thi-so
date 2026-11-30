@@ -85,27 +85,46 @@ async function pdfBytesToPngImgHtml(pdfBytes: Uint8Array): Promise<string> {
  */
 export function compileTikzWithSiglumWasm(
   rawCode: string,
-  preamble = ''
+  preamble = '',
+  timeoutMs = 25000
 ): Promise<{ ok: boolean; svg?: string; error?: string }> {
   const run = async (): Promise<{ ok: boolean; svg?: string; error?: string }> => {
+    let tid: number | undefined;
     try {
-      const compiler = await getSiglumCompiler();
-      const fullTex = buildStandaloneTex(rawCode, preamble);
-      const res = await compiler.compile(fullTex);
-      if (!res.success || !res.pdf || res.pdf.length === 0) {
-        const tailLog = res.log ? res.log.slice(-600) : '';
-        return {
-          ok: false,
-          error: res.error || tailLog || 'Siglum WASM không tạo được PDF.',
-        };
-      }
-      const imgHtml = await pdfBytesToPngImgHtml(res.pdf);
-      return { ok: true, svg: imgHtml };
+      const work = (async () => {
+        const compiler = await getSiglumCompiler();
+        const fullTex = buildStandaloneTex(rawCode, preamble);
+        const res = await compiler.compile(fullTex);
+        if (!res.success || !res.pdf || res.pdf.length === 0) {
+          const tailLog = res.log ? res.log.slice(-600) : '';
+          return {
+            ok: false,
+            error: res.error || tailLog || 'Siglum WASM không tạo được PDF.',
+          };
+        }
+        const imgHtml = await pdfBytesToPngImgHtml(res.pdf);
+        return { ok: true, svg: imgHtml };
+      })();
+
+      const timeout = new Promise<{ ok: boolean; error: string }>((resolve) => {
+        tid = window.setTimeout(
+          () =>
+            resolve({
+              ok: false,
+              error: 'Quá thời gian dựng hình (25s). Bấm "Thử lại" hoặc kiểm tra mã TikZ.',
+            }),
+          timeoutMs
+        );
+      });
+
+      return await Promise.race([work, timeout]);
     } catch (err) {
       return {
         ok: false,
         error: `Lỗi Siglum WASM: ${err instanceof Error ? err.message : String(err)}`,
       };
+    } finally {
+      if (tid !== undefined) window.clearTimeout(tid);
     }
   };
 
