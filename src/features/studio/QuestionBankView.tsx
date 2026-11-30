@@ -78,6 +78,8 @@ interface QuestionBankViewProps {
   ) => void;
   onToggleStar: (q: Question) => void;
   onOpenCoverage: () => void;
+  onOpenConvertStudio: () => void;
+  onOpenPrintPdf: () => void;
   onExportBackup: () => void;
   onImportBackup: (file: File) => void;
   onDeleteQuestion: (qId: string) => void;
@@ -112,6 +114,8 @@ export const QuestionBankView: React.FC<QuestionBankViewProps> = ({
   onQuickClassifyOne,
   onToggleStar,
   onOpenCoverage,
+  onOpenConvertStudio,
+  onOpenPrintPdf,
   onExportBackup,
   onImportBackup,
   onDeleteQuestion,
@@ -291,6 +295,13 @@ export const QuestionBankView: React.FC<QuestionBankViewProps> = ({
               title="Tự động nhận diện mã ID ex_test và từ khóa Toán học để phân loại tất cả câu chưa có chuyên đề"
             >
               <Sparkles size={14} /> Tự động phân loại
+            </button>
+            <button
+              className="btn primary"
+              onClick={onOpenConvertStudio}
+              title="Chuyển file Word (.docx có Equation OMML) / Văn bản thường sang ex_test & Soạn 2 cột có Soát đề"
+            >
+              <Code2 size={14} /> Word (.docx) &amp; Soạn 2 cột
             </button>
             <button
               className="btn secondary"
@@ -646,8 +657,8 @@ export const QuestionBankView: React.FC<QuestionBankViewProps> = ({
           <button className="btn secondary" onClick={handleExportTex}>
             <Download size={15} /> Xuất .TEX
           </button>
-          <button className="btn secondary" onClick={() => window.print()}>
-            <Printer size={15} /> In PDF
+          <button className="btn secondary" onClick={onOpenPrintPdf}>
+            <Printer size={15} /> Xuất PDF A4
           </button>
           <button
             className="btn secondary"

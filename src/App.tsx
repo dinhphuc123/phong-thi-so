@@ -7,6 +7,7 @@ import {
   LogIn,
   LogOut,
   Lock,
+  Palette,
 } from 'lucide-react';
 import { parseTexDocument } from './core/tex-parser/parser';
 import {
@@ -16,8 +17,18 @@ import {
 } from './core/tikz-compiler/client';
 import { AppSidebar, type AppMode } from './features/layout/AppSidebar';
 import { RealExamView } from './features/exam-player/RealExamView';
+import type { AppThemeId, ButtonShape } from './features/layout/ThemePickerModal';
 
 // Tách code (Lazy-load) các phân hệ dành riêng cho Giáo viên để link thi của Học sinh tải siêu nhẹ trên 4G
+const ConvertAndStudioModal = lazy(() =>
+  import('./features/studio/ConvertAndStudioModal').then((m) => ({ default: m.ConvertAndStudioModal }))
+);
+const PrintExamModal = lazy(() =>
+  import('./features/studio/PrintExamModal').then((m) => ({ default: m.PrintExamModal }))
+);
+const ThemePickerModal = lazy(() =>
+  import('./features/layout/ThemePickerModal').then((m) => ({ default: m.ThemePickerModal }))
+);
 const QuestionBankView = lazy(() =>
   import('./features/studio/QuestionBankView').then((m) => ({ default: m.QuestionBankView }))
 );
@@ -172,6 +183,23 @@ export default function App() {
   const [activeLevel, setActiveLevel] = useState<'Tất cả' | CognitiveLevel>('Tất cả');
   const [saveToast, setSaveToast] = useState<string | null>(null);
   const [showCoverage, setShowCoverage] = useState(false);
+  const [showConvertStudio, setShowConvertStudio] = useState(false);
+  const [showPrintPdf, setShowPrintPdf] = useState(false);
+  const [showThemePicker, setShowThemePicker] = useState(false);
+  const [theme, setTheme] = useState<AppThemeId>(
+    () => (localStorage.getItem('pts_theme_v1') as AppThemeId) || 'royal'
+  );
+  const [btnShape, setBtnShape] = useState<ButtonShape>(
+    () => (localStorage.getItem('pts_btn_shape_v1') as ButtonShape) || 'modern'
+  );
+
+  useEffect(() => {
+    localStorage.setItem('pts_theme_v1', theme);
+    localStorage.setItem('pts_btn_shape_v1', btnShape);
+    document.documentElement.setAttribute('data-theme', theme);
+    document.documentElement.setAttribute('data-btn', btnShape);
+    setDark(theme === 'dark');
+  }, [theme, btnShape]);
 
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [compileProgress, setCompileProgress] = useState<{
@@ -586,6 +614,13 @@ export default function App() {
             <>
               <button
                 className="tab-btn"
+                onClick={() => setShowThemePicker(true)}
+                title="Đổi bảng màu giao diện & kiểu nút bấm"
+              >
+                <Palette size={15} /> Giao diện
+              </button>
+              <button
+                className="tab-btn"
                 onClick={() => setWbOpen(true)}
                 title="Mở Bảng trắng giảng dạy"
               >
@@ -677,6 +712,8 @@ export default function App() {
               onQuickClassifyOne={(q, tid, lv) => void handleQuickClassifyOne(q, tid, lv)}
               onToggleStar={(q) => void handleToggleStar(q)}
               onOpenCoverage={() => setShowCoverage(true)}
+              onOpenConvertStudio={() => setShowConvertStudio(true)}
+              onOpenPrintPdf={() => setShowPrintPdf(true)}
               onExportBackup={() => exportBankBackupJson(questions, topics)}
               onImportBackup={(f) => void handleImportBackup(f)}
               onDeleteQuestion={(id) => void handleDeleteQuestion(id)}
@@ -789,6 +826,45 @@ export default function App() {
             setActiveLevel(lv);
             setMode('studio');
           }}
+        />
+      )}
+
+      {showConvertStudio && (
+        <ConvertAndStudioModal
+          initialTex={rawTex}
+          onClose={() => setShowConvertStudio(false)}
+          onImportQuestions={(qs, newTex) => {
+            setRawTex(newTex);
+            void importToBank({
+              questions: qs,
+              grade: 'Lớp 12',
+              level: 'TH',
+            }).then((res) => {
+              setQuestions(res.questions);
+              setDbSource(res.source);
+              setSaveToast(
+                `✅ Đã nạp +${res.added} câu hỏi từ Word/Studio vào Ngân hàng!`
+              );
+              setTimeout(() => setSaveToast(null), 4000);
+            });
+          }}
+        />
+      )}
+
+      {showPrintPdf && (
+        <PrintExamModal
+          questions={activeQuestions}
+          onClose={() => setShowPrintPdf(false)}
+        />
+      )}
+
+      {showThemePicker && (
+        <ThemePickerModal
+          theme={theme}
+          btnShape={btnShape}
+          onChangeTheme={setTheme}
+          onChangeBtnShape={setBtnShape}
+          onClose={() => setShowThemePicker(false)}
         />
       )}
 
