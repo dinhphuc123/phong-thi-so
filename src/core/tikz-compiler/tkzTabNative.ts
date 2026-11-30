@@ -76,7 +76,8 @@ export function renderTkzTabToSvg(rawCode: string): string | null {
 
   // Parse \tkzTabVar{...}
   interface VarNode {
-    pos: 'top' | 'bot';
+    leftPos: 'top' | 'bot';
+    rightPos: 'top' | 'bot';
     isDouble: boolean;
     leftVal: string;
     rightVal: string;
@@ -90,9 +91,15 @@ export function renderTkzTabToSvg(rawCode: string): string | null {
         const parts = item.split('/').map((p) => p.trim());
         const spec = parts[0] || '';
         const isDouble = /D/i.test(spec);
-        const posTop = spec.startsWith('+') || spec.endsWith('+');
+        const leftPos: 'top' | 'bot' = spec.startsWith('+') ? 'top' : 'bot';
+        const rightPos: 'top' | 'bot' = isDouble
+          ? spec.endsWith('+')
+            ? 'top'
+            : 'bot'
+          : leftPos;
         varNodes.push({
-          pos: posTop ? 'top' : 'bot',
+          leftPos,
+          rightPos,
           isDouble,
           leftVal: cleanMathLabel(parts[1] || ''),
           rightVal: cleanMathLabel(parts[2] || parts[1] || ''),
@@ -199,18 +206,18 @@ export function renderTkzTabToSvg(rawCode: string): string | null {
       const cx = xCoord(i);
       if (n.isDouble) {
         parts.push(
-          `<text x="${cx - 16}" y="${yBot}" text-anchor="end" font-size="14" fill="#0f172a">${escapeXml(
+          `<text x="${cx - 12}" y="${getY(n.leftPos)}" text-anchor="end" font-size="14" fill="#0f172a">${escapeXml(
             n.leftVal
           )}</text>`
         );
         parts.push(
-          `<text x="${cx + 16}" y="${yTop}" text-anchor="start" font-size="14" fill="#0f172a">${escapeXml(
+          `<text x="${cx + 12}" y="${getY(n.rightPos)}" text-anchor="start" font-size="14" fill="#0f172a">${escapeXml(
             n.rightVal
           )}</text>`
         );
       } else {
         parts.push(
-          `<text x="${cx}" y="${getY(n.pos)}" text-anchor="middle" font-size="14" fill="#0f172a">${escapeXml(
+          `<text x="${cx}" y="${getY(n.leftPos)}" text-anchor="middle" font-size="14" fill="#0f172a">${escapeXml(
             n.leftVal
           )}</text>`
         );
@@ -218,12 +225,12 @@ export function renderTkzTabToSvg(rawCode: string): string | null {
 
       if (i < varNodes.length - 1) {
         const next = varNodes[i + 1];
-        const x1 = xCoord(i) + (n.isDouble ? 24 : 18);
-        const y1 = n.isDouble ? yTop + 6 : getY(n.pos) + (n.pos === 'top' ? 6 : -10);
-        const x2 = xCoord(i + 1) - (next.isDouble ? 24 : 18);
-        const y2 = next.isDouble
-          ? yBot - 10
-          : getY(next.pos) + (next.pos === 'top' ? 6 : -10);
+        const startPos = n.isDouble ? n.rightPos : n.leftPos;
+        const endPos = next.leftPos;
+        const x1 = xCoord(i) + (n.isDouble ? 28 : 20);
+        const y1 = getY(startPos) + (startPos === 'top' ? 6 : -10);
+        const x2 = xCoord(i + 1) - (next.isDouble ? 28 : 20);
+        const y2 = getY(endPos) + (endPos === 'top' ? 6 : -10);
         parts.push(
           `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#1e293b" stroke-width="1.3" marker-end="url(#arr)"/>`
         );
