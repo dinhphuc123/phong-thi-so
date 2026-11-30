@@ -1,0 +1,276 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model — ELN Studio V6 Pro
+// ===============================================================
+//
+// Collection: exams/{examId}
+// Document ID: examId (matches `id` field)
+// Fields:
+//   - id: string (required, immutable, 1..128 chars, must equal examId)
+//   - teacherId: string (required, immutable, must equal request.auth.uid)
+//   - title: string (required, 1..200 chars)
+//   - subtitle: string (optional, 0..300 chars)
+//   - author: string (required, 1..120 chars)
+//   - preamble: string (required, 0..50000 chars)
+//   - questions: list (required, 0..200 items)
+//   - settings: map (required)
+//       - durationMinutes: number (required, 1..600)
+//       - shuffleQuestions: bool (required)
+//       - shuffleOptions: bool (required)
+//       - requireGoogleAuth: bool (required)
+//       - roomPassword: string (optional, 0..64 chars)
+//       - showSolutionAfterSubmit: bool (required)
+//       - part1Point: number (required, 0..100)
+//       - part3Point: number (required, 0..100)
+//   - status: string (required, enum: 'draft' | 'published' | 'closed')
+//   - createdAt: number (required, immutable, > 0, epoch ms)
+//   - updatedAt: number (required, >= createdAt, epoch ms)
+//
+// Collection: submissions/{submissionId}
+// Document ID: auto-generated or client-provided submissionId
+// Fields:
+//   - id: string (required, 1..128 chars)
+//   - examId: string (required, 1..128 chars, must reference a published exam)
+//   - studentName: string (required, 1..120 chars)
+//   - studentClass: string (required, 1..60 chars)
+//   - studentEmail: string (optional, valid email, <= 254 chars)
+//   - answers: map (required, size <= 200)
+//   - totalScore: number (required, 0 <= totalScore <= maxScore)
+//   - maxScore: number (required, 0 < maxScore <= 1000)
+//   - grades: list (required, size <= 200)
+//   - startedAt: number (required, > 0, epoch ms)
+//   - submittedAt: number (required, >= startedAt, epoch ms)
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidOptionalString(data, field, minLen, maxLen) {
+      return !(field in data) || isValidString(data[field], minLen, maxLen);
+    }
+
+    function isValidEmail(email) {
+      return email is string &&
+        email.size() <= 254 &&
+        email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    function isValidList(list, maxSize) {
+      return list is list && list.size() <= maxSize;
+    }
+
+    function isValidMap(mapData, allowedKeys) {
+      return mapData is map && mapData.keys().hasOnly(allowedKeys);
+    }
+
+    function isExamOwner(examId) {
+      return isAuthenticated() &&
+        exists(/databases/$(database)/documents/exams/$(examId)) &&
+        get(/databases/$(database)/documents/exams/$(examId)).data.teacherId == request.auth.uid;
+    }
+
+    // ===============================================================
+    // Domain Validators (Used in BOTH create and update)
+    // ===============================================================
+
+    function isValidExamSettings(settings) {
+      return isValidMap(settings, [
+        'durationMinutes',
+        'shuffleQuestions',
+        'shuffleOptions',
+        'requireGoogleAuth',
+        'roomPassword',
+        'showSolutionAfterSubmit',
+        'part1Point',
+        'part3Point'
+      ]) &&
+      settings.keys().hasAll([
+        'durationMinutes',
+        'shuffleQuestions',
+        'shuffleOptions',
+        'requireGoogleAuth',
+        'showSolutionAfterSubmit',
+        'part1Point',
+        'part3Point'
+      ]) &&
+      settings.durationMinutes is number &&
+      settings.durationMinutes >= 1 &&
+      settings.durationMinutes <= 600 &&
+      settings.shuffleQuestions is bool &&
+      settings.shuffleOptions is bool &&
+      settings.requireGoogleAuth is bool &&
+      isValidOptionalString(settings, 'roomPassword', 0, 64) &&
+      settings.showSolutionAfterSubmit is bool &&
+      settings.part1Point is number &&
+      settings.part1Point >= 0 &&
+      settings.part1Point <= 100 &&
+      settings.part3Point is number &&
+      settings.part3Point >= 0 &&
+      settings.part3Point <= 100;
+    }
+
+    function isValidExam(data, examId) {
+      return hasOnlyAllowedFields([
+        'id',
+        'teacherId',
+        'title',
+        'subtitle',
+        'author',
+        'preamble',
+        'questions',
+        'settings',
+        'status',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      hasRequiredFields([
+        'id',
+        'teacherId',
+        'title',
+        'author',
+        'preamble',
+        'questions',
+        'settings',
+        'status',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      data.id == examId &&
+      isValidString(data.id, 1, 128) &&
+      isValidString(data.teacherId, 1, 128) &&
+      isValidString(data.title, 1, 200) &&
+      isValidOptionalString(data, 'subtitle', 0, 300) &&
+      isValidString(data.author, 1, 120) &&
+      isValidString(data.preamble, 0, 50000) &&
+      isValidList(data.questions, 200) &&
+      isValidExamSettings(data.settings) &&
+      data.status in ['draft', 'published', 'closed'] &&
+      data.createdAt is number &&
+      data.createdAt > 0 &&
+      data.updatedAt is number &&
+      data.updatedAt >= data.createdAt;
+    }
+
+    function isValidSubmission(data) {
+      return hasOnlyAllowedFields([
+        'id',
+        'examId',
+        'studentName',
+        'studentClass',
+        'studentEmail',
+        'answers',
+        'totalScore',
+        'maxScore',
+        'grades',
+        'startedAt',
+        'submittedAt'
+      ]) &&
+      hasRequiredFields([
+        'id',
+        'examId',
+        'studentName',
+        'studentClass',
+        'answers',
+        'totalScore',
+        'maxScore',
+        'grades',
+        'startedAt',
+        'submittedAt'
+      ]) &&
+      isValidString(data.id, 1, 128) &&
+      isValidString(data.examId, 1, 128) &&
+      isValidString(data.studentName, 1, 120) &&
+      isValidString(data.studentClass, 1, 60) &&
+      (!('studentEmail' in data) || isValidEmail(data.studentEmail)) &&
+      data.answers is map &&
+      data.answers.size() <= 200 &&
+      data.totalScore is number &&
+      data.maxScore is number &&
+      data.maxScore > 0 &&
+      data.maxScore <= 1000 &&
+      data.totalScore >= 0 &&
+      data.totalScore <= data.maxScore &&
+      isValidList(data.grades, 200) &&
+      data.startedAt is number &&
+      data.startedAt > 0 &&
+      data.submittedAt is number &&
+      data.submittedAt >= data.startedAt;
+    }
+
+    function canStudentSubmitToExam(examId) {
+      let examPath = /databases/$(database)/documents/exams/$(examId);
+      return exists(examPath) &&
+        get(examPath).data.status == 'published' &&
+        (get(examPath).data.settings.requireGoogleAuth == false || isAuthenticated());
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // Exams: Owned by teachers; published exams readable by students
+    match /exams/{examId} {
+      allow read: if isOwner(resource.data.teacherId) ||
+        (resource.data.status == 'published' &&
+          (resource.data.settings.requireGoogleAuth == false || isAuthenticated()));
+
+      allow create: if isAuthenticated() &&
+        request.resource.data.teacherId == request.auth.uid &&
+        isValidExam(request.resource.data, examId);
+
+      allow update: if isOwner(resource.data.teacherId) &&
+        areImmutableFieldsUnchanged(['id', 'teacherId', 'createdAt']) &&
+        isValidExam(request.resource.data, examId);
+
+      allow delete: if isOwner(resource.data.teacherId);
+    }
+
+    // Submissions: Students can only create for published exams; immutable after submit;
+    // only the owning teacher of the exam can read or delete.
+    match /submissions/{submissionId} {
+      allow read: if isExamOwner(resource.data.examId);
+
+      allow create: if isValidSubmission(request.resource.data) &&
+        canStudentSubmitToExam(request.resource.data.examId);
+
+      allow update: if false;
+
+      allow delete: if isExamOwner(resource.data.examId);
+    }
+
+    // Default deny all other paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
